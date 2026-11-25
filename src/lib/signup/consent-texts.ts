@@ -27,3 +27,20 @@ export const CONSENT_ES: ConsentTexts = {
     "Doy mi consentimiento para recibir promociones y ofertas relacionadas con mi aprendizaje por parte de " +
     "AUTOINET INTERACTIVO, S.L. a través de mi correo electrónico.",
 };
+
+// Chile: solo la casilla de aceptación (spec §13 B2; el backend registra el documento legal 9)
+export const CONSENT_CL: ConsentTexts = {
+  title: "Privacidad y condiciones",
+  paragraphs: [],
+  acceptLabel: "He leído y acepto las condiciones contenidas en la política de privacidad.",
+};
+
+// Estados Unidos (Florida): solo la casilla de aceptación (spec §13 B2; documento legal 10)
+export const CONSENT_FL: ConsentTexts = {
+  title: "Privacidad y condiciones",
+  paragraphs: [],
+  acceptLabel:
+    "He leído y acepto las condiciones contenidas en la política de privacidad. Acepto recibir SMS con ofertas y " +
+    "promociones de Todotest, DimeOnline Inc. y sus afiliados y entiendo que puedo revocar mi consentimiento en " +
+    "cualquier momento.",
+};

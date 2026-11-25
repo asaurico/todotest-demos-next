@@ -20,3 +20,22 @@ test("CONSENT_ES conserva el texto aprobado", () => {
       "AUTOINET INTERACTIVO, S.L. a través de mi correo electrónico.",
   });
 });
+
+const CL_LABEL = "He leído y acepto las condiciones contenidas en la política de privacidad.";
+const FL_LABEL =
+  "He leído y acepto las condiciones contenidas en la política de privacidad. Acepto recibir SMS con ofertas y " +
+  "promociones de Todotest, DimeOnline Inc. y sus afiliados y entiendo que puedo revocar mi consentimiento en " +
+  "cualquier momento.";
+
+test("CONSENT_CL: solo la casilla con el texto aprobado (B2)", () => {
+  assert.deepEqual(t.CONSENT_CL, { title: "Privacidad y condiciones", paragraphs: [], acceptLabel: CL_LABEL });
+});
+
+test("CONSENT_FL: solo la casilla con el texto aprobado (B2)", () => {
+  assert.deepEqual(t.CONSENT_FL, { title: "Privacidad y condiciones", paragraphs: [], acceptLabel: FL_LABEL });
+});
+
+test("CL/FL sin casilla de promociones", () => {
+  assert.equal(t.CONSENT_CL.promotionsLabel, undefined);
+  assert.equal(t.CONSENT_FL.promotionsLabel, undefined);
+});
