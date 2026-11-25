@@ -4,7 +4,7 @@ import Link from "next/link";
 const COUNTRIES = [
   { href: "/es", label: "España" },
   { href: "/cl", label: "Chile" },
-  { href: "/us", label: "Estados Unidos" },
+  { href: "/fl", label: "Estados Unidos" },
 ] as const;
 
 export default function Home() {

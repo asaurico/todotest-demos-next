@@ -3,7 +3,7 @@ import Link from "next/link";
 import ScreenHeader from "./ScreenHeader";
 import { AppleIcon, GoogleIcon, MailIcon } from "./icons";
 
-export type Country = "es" | "cl" | "us";
+export type Country = "es" | "cl" | "fl";
 
 const outlined =
   "flex w-full items-center justify-center gap-2 rounded-full border border-zinc-800 bg-white px-4 py-2 text-sm text-zinc-900";
@@ -35,15 +35,9 @@ export default function AccessScreen({ country }: { country: Country }) {
           </div>
           <p className="mt-2 text-xs text-zinc-800">
             ¿No tienes cuenta?{" "}
-            {country === "es" ? (
-              <Link href="/es/registro" className="font-bold hover:underline">
-                Regístrate
-              </Link>
-            ) : (
-              <span title="Próximamente" className="font-bold">
-                Regístrate
-              </span>
-            )}
+            <Link href={`/${country}/registro`} className="font-bold hover:underline">
+              Regístrate
+            </Link>
           </p>
         </div>
       </div>
