@@ -1,17 +1,21 @@
-// Paso 2 del registro ES (pantalla 4). Sin validación en cliente.
+// Paso 2 del registro por email (pantalla 4), común a todos los países. Sin validación en cliente.
 import { useState, type FormEvent } from "react";
-import type { FieldErrorMap } from "@/lib/signup/contract";
-import type { EsSignupData } from "@/lib/signup/es-contract";
+import type { BaseStep2Data, FieldErrorMap } from "@/lib/signup/contract";
+import type { ConsentTexts } from "@/lib/signup/consent-texts";
 import FieldErrors from "./FieldErrors";
 import { EyeIcon, EyeOffIcon, ShieldIcon } from "./icons";
 import { PrimaryButton, StepProgress, inputClass, labelClass } from "./ui";
 
+// Datos que usa el paso 2: comunes y, si el país lo tiene, la casilla de promociones
+export type Step2FormData = BaseStep2Data & { pubon?: boolean };
+
 type Step2FormProps = {
-  data: EsSignupData;
+  data: Step2FormData;
   errors: FieldErrorMap;
   pending: boolean;
-  onChange: (patch: Partial<EsSignupData>) => void;
+  onChange: (patch: Partial<Step2FormData>) => void;
   onSubmit: () => void;
+  consent: ConsentTexts;
 };
 
 // Campo de contraseña con botón mostrar/ocultar independiente
@@ -61,7 +65,7 @@ function PasswordField(props: {
   );
 }
 
-export default function Step2Form({ data, errors, pending, onChange, onSubmit }: Step2FormProps) {
+export default function Step2Form({ data, errors, pending, onChange, onSubmit, consent }: Step2FormProps) {
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     onSubmit();
@@ -96,15 +100,14 @@ export default function Step2Form({ data, errors, pending, onChange, onSubmit }:
           <span className="rounded-lg bg-zinc-100 p-1.5">
             <ShieldIcon className="h-4 w-4" />
           </span>
-          Privacidad y condiciones
+          {consent.title}
         </h3>
-        <p className="mb-3 text-center text-[11px] leading-snug text-zinc-700">
-          AUTOINET INTERACTIVO, S.L. como responsable del tratamiento tratará tus datos con la finalidad de gestionar
-          tu inscripción para acceder al área privada de la web. Puedes acceder, rectificar y suprimir tus datos, así
-          como ejercer otros derechos consultando la información adicional y detallada sobre protección de datos en
-          nuestra Política de Privacidad.
-        </p>
-        <div className="mb-3">
+        {consent.paragraphs.map((p) => (
+          <p key={p} className="mb-3 text-center text-[11px] leading-snug text-zinc-700">
+            {p}
+          </p>
+        ))}
+        <div className={consent.promotionsLabel ? "mb-3" : undefined}>
           <label className="flex items-start gap-2 text-[11px] leading-snug text-zinc-800">
             <input
               id="legon"
@@ -115,27 +118,27 @@ export default function Step2Form({ data, errors, pending, onChange, onSubmit }:
               aria-invalid={Boolean(errors.legon?.length)}
               aria-describedby={errors.legon?.length ? "err-legon" : undefined}
             />
-            He leído y acepto las condiciones contenidas en la política de privacidad sobre el tratamiento de mis datos
-            para gestionar la inscripción en el registro web AUTOINET INTERACTIVO, S.L.
+            {consent.acceptLabel}
           </label>
           <FieldErrors id="err-legon" messages={errors.legon} />
         </div>
-        <div>
-          <label className="flex items-start gap-2 text-[11px] leading-snug text-zinc-800">
-            <input
-              id="pubon"
-              type="checkbox"
-              checked={data.pubon}
-              onChange={(e) => onChange({ pubon: e.target.checked })}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-zinc-700"
-              aria-invalid={Boolean(errors.pubon?.length)}
-              aria-describedby={errors.pubon?.length ? "err-pubon" : undefined}
-            />
-            Doy mi consentimiento para recibir promociones y ofertas relacionadas con mi aprendizaje por parte de
-            AUTOINET INTERACTIVO, S.L. a través de mi correo electrónico.
-          </label>
-          <FieldErrors id="err-pubon" messages={errors.pubon} />
-        </div>
+        {consent.promotionsLabel && (
+          <div>
+            <label className="flex items-start gap-2 text-[11px] leading-snug text-zinc-800">
+              <input
+                id="pubon"
+                type="checkbox"
+                checked={Boolean(data.pubon)}
+                onChange={(e) => onChange({ pubon: e.target.checked })}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-zinc-700"
+                aria-invalid={Boolean(errors.pubon?.length)}
+                aria-describedby={errors.pubon?.length ? "err-pubon" : undefined}
+              />
+              {consent.promotionsLabel}
+            </label>
+            <FieldErrors id="err-pubon" messages={errors.pubon} />
+          </div>
+        )}
       </section>
 
       <StepProgress step={2} />

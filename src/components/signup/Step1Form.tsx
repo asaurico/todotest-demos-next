@@ -3,8 +3,9 @@ import type { FormEvent } from "react";
 import type { FieldErrorMap } from "@/lib/signup/contract";
 import type { EsSignupData } from "@/lib/signup/es-contract";
 import { PERMISOS_ES } from "@/lib/signup/permisos-es";
+import EmailField from "./EmailField";
 import FieldErrors from "./FieldErrors";
-import { MailIcon, UserIcon } from "./icons";
+import { UserIcon } from "./icons";
 import { PrimaryButton, StepProgress, inputClass, labelClass } from "./ui";
 
 type Step1FormProps = {
@@ -51,25 +52,7 @@ export default function Step1Form({ data, errors, pending, onChange, onSubmit }:
           <FieldErrors id="err-nombre" messages={errors.nombre} />
         </div>
 
-        <div className="mb-3">
-          <label htmlFor="email" className={labelClass}>
-            Email*
-          </label>
-          <div className="relative">
-            <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              placeholder="nombre@ejemplo.com"
-              value={data.email}
-              onChange={(e) => onChange({ email: e.target.value })}
-              className={`${inputClass} pr-10`}
-              {...aria("email")}
-            />
-            <MailIcon className="pointer-events-none absolute top-1/2 right-4 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-          </div>
-          <FieldErrors id="err-email" messages={errors.email} />
-        </div>
+        <EmailField value={data.email} messages={errors.email} onChange={(email) => onChange({ email })} />
 
         <div className="mb-3 grid grid-cols-2 gap-3">
           <div>
