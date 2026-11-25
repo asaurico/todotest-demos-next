@@ -50,7 +50,7 @@ Nunca uses una URL de producción o de test. La variable se incrusta en el build
 
 ### Servidor mock
 
-`npm run mock:api` arranca un mock sin dependencias de `POST /register/email/validate` y `POST /register/email` (puerto `MOCK_API_PORT`, por defecto 8001), con CORS `*` y límites de 20/min (validate) y 10/min (register) por IP. Campos vacíos → 422 por campo; datos completos → 204 / 201.
+`npm run mock:api` arranca un mock sin dependencias de `POST /register/email/validate` y `POST /register/email` (puerto `MOCK_API_PORT`, por defecto 8001), con CORS `*` y límites de 20/min (validate) y 20/min (register) por IP. Campos vacíos → 422 por campo; datos completos → 204 / 201.
 
 | Email (parte local) | validate | register |
 |---|---|---|

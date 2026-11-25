@@ -7,8 +7,8 @@ const BASE = "/api/v1";
 const VALIDATE_PATH = `${BASE}/register/email/validate`;
 const REGISTER_PATH = `${BASE}/register/email`;
 
-// Límites por IP en ventana deslizante de 60 s (spec §12.4)
-const LIMITS = { [VALIDATE_PATH]: 20, [REGISTER_PATH]: 10 };
+// Límites por IP en ventana deslizante de 60 s (spec §12.4 y §13 A2)
+const LIMITS = { [VALIDATE_PATH]: 20, [REGISTER_PATH]: 20 };
 const hits = new Map();
 
 function throttled(path, ip) {

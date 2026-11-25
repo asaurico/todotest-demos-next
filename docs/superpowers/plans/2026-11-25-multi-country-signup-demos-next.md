@@ -153,7 +153,7 @@ Behaviour (port `process.env.MOCK_API_PORT ?? 8001`, base path `/api/v1`, `node:
 - `POST /api/v1/register/email/validate`: 422 for each empty `nombre|email|fnace|cp|permiso` (`"El campo <x> es obligatorio."`) or a non-boolean `profesional`. Otherwise 204 with no body.
 - `POST /api/v1/register/email`: the same step-1 checks, plus an empty `password` → 422 on `password`, `password !== password_confirmation` → 422 `password` ("La confirmación no coincide."), and `legon !== true` → 422 on `legon`. `mock-late-taken@…` passes validate but fails here with 422 on `email` (Review Focus 1). `mock-late-429@…` / `mock-late-500@…` pass validate and return 429 / 500 here. Otherwise 201 `{"token":"mock-token"}`.
 - The 422 body shape is `{ "message": "Los datos proporcionados no son válidos.", "errors": { field: [msg] } }`.
-- Throttle realism (spec §12.4), in memory per client IP over a sliding 60 s window: `/register/email/validate` 20/min, `/register/email` 10/min. Above the limit → 429 `{"message":"Too Many Attempts."}`. `OPTIONS` is never counted.
+- Throttle realism (spec §12.4), in memory per client IP over a sliding 60 s window: `/register/email/validate` 20/min, `/register/email` 20/min (raised from 10/min by spec §13 Amendment A2). Above the limit → 429 `{"message":"Too Many Attempts."}`. `OPTIONS` is never counted.
 - Unknown path → 404 `{}`.
 
 - [ ] **Step 1:** Implement the script.
