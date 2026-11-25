@@ -1,4 +1,5 @@
-// Servidor mock de los endpoints de registro ES (contrato congelado, spec §5.2, §5.3 y §12.4).
+// Servidor mock de los endpoints de registro por email para es, cl y fl
+// (contratos congelados: multi-country-signup §5.2, §5.3, §12.4; cl-us-email-signup §5, §13).
 // Sin dependencias: solo node:http. Nunca registra cuerpos (datos personales).
 import { createServer } from "node:http";
 
@@ -37,13 +38,30 @@ function invalid(errors) {
   return { message: "Los datos proporcionados no son válidos.", errors };
 }
 
-// Comprobaciones del paso 1 (solo simulan al backend)
+const SITES = ["es", "cl", "fl"];
+const PERMISOS_CL = ["CHB", "CHC"];
+
+function isBlank(value) {
+  return typeof value !== "string" || value.trim() === "";
+}
+
+// Comprobaciones del paso 1 por sitio (solo simulan al backend)
 function step1Errors(b) {
   const errors = {};
+  if (b.site === "cl") {
+    if (isBlank(b.email)) errors.email = ["El campo email es obligatorio."];
+    if (isBlank(b.permiso)) errors.permiso = ["El campo permiso es obligatorio."];
+    else if (!PERMISOS_CL.includes(b.permiso.toUpperCase())) errors.permiso = ["El permiso seleccionado no es válido."];
+    return errors;
+  }
+  if (b.site === "fl") {
+    if (isBlank(b.email)) errors.email = ["El campo email es obligatorio."];
+    if (isBlank(b.tel)) errors.tel = ["El teléfono es necesario."];
+    else if (!b.tel.startsWith("+")) errors.tel = ["El teléfono no es válido."];
+    return errors;
+  }
   for (const field of ["nombre", "email", "fnace", "cp", "permiso"]) {
-    if (typeof b[field] !== "string" || b[field].trim() === "") {
-      errors[field] = [`El campo ${field} es obligatorio.`];
-    }
+    if (isBlank(b[field])) errors[field] = [`El campo ${field} es obligatorio.`];
   }
   if (typeof b.profesional !== "boolean") errors.profesional = ["El campo profesional debe ser verdadero o falso."];
   return errors;
@@ -54,6 +72,10 @@ function localPart(email) {
 }
 
 function handle(path, b) {
+  // Sitio desconocido, ausente o no string: solo el error de site (spec cl-us §13 B2)
+  if (typeof b.site !== "string" || !SITES.includes(b.site)) {
+    return [422, invalid({ site: ["Site desconocido."] })];
+  }
   const who = localPart(b.email);
   if (who === "mock-429") return [429, { message: "Too Many Attempts." }];
   if (who === "mock-500") return [500, { code: "REG-001", message: "Error interno" }];
@@ -64,9 +86,11 @@ function handle(path, b) {
     return Object.keys(errors).length ? [422, invalid(errors)] : [204, undefined];
   }
 
-  // Registro final
+  // Registro final (pubon, nombre y cesion se ignoran en cl/fl)
   if (Object.keys(errors).length === 0) {
     if (who === "mock-late-taken") errors.email = ["El email ya está registrado."];
+    if (who === "mock-late-permiso" && b.site === "cl") errors.permiso = ["El permiso seleccionado no es válido."];
+    if (who === "mock-late-tel" && b.site === "fl") errors.tel = ["El teléfono no es válido."];
     if (who === "mock-late-429") return [429, { message: "Too Many Attempts." }];
     if (who === "mock-late-500") return [500, { code: "REG-001", message: "Error interno" }];
   }

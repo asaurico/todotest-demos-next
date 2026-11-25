@@ -37,7 +37,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## TT DEMO: registro multi-país (multi-country-signup)
 
-Rutas: `/` (selección de país), `/es`, `/cl`, `/us` (pantalla "Acceso") y `/es/registro` (registro ES por email en 2 pasos).
+Rutas: `/` (selección de país), `/es`, `/cl`, `/fl` (pantalla "Acceso"; `/fl` es Estados Unidos) y `/es/registro`, `/cl/registro`, `/fl/registro` (registro por email en 2 pasos).
 
 ### Configuración de la API
 
@@ -50,7 +50,7 @@ Nunca uses una URL de producción o de test. La variable se incrusta en el build
 
 ### Servidor mock
 
-`npm run mock:api` arranca un mock sin dependencias de `POST /register/email/validate` y `POST /register/email` (puerto `MOCK_API_PORT`, por defecto 8001), con CORS `*` y límites de 20/min (validate) y 20/min (register) por IP. Campos vacíos → 422 por campo; datos completos → 204 / 201.
+`npm run mock:api` arranca un mock sin dependencias de `POST /register/email/validate` y `POST /register/email` (puerto `MOCK_API_PORT`, por defecto 8001), con CORS `*` y límites de 20/min (validate) y 20/min (register) por IP. Reglas por `site`: `es` (nombre, email, fnace, cp, permiso, profesional), `cl` (email, permiso `CHB`/`CHC`), `fl` (email, tel con `+`); `site` desconocido → 422 solo en `site` ("Site desconocido."). Campos vacíos → 422 por campo; datos completos → 204 / 201.
 
 | Email (parte local) | validate | register |
 |---|---|---|
@@ -60,6 +60,8 @@ Nunca uses una URL de producción o de test. La variable se incrusta en el build
 | `mock-late-taken@…` | 204 | 422 `email` |
 | `mock-late-429@…` | 204 | 429 |
 | `mock-late-500@…` | 204 | 500 `REG-001` |
+| `mock-late-permiso@…` (cl) | 204 | 422 `permiso` |
+| `mock-late-tel@…` (fl) | 204 | 422 `tel` |
 
 ### Tests
 
