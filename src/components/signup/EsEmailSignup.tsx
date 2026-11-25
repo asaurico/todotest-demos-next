@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import {
   EMPTY_SIGNUP_DATA,
+  step2ErrorsOf,
   stepForErrors,
   type ApiOutcome,
   type EsSignupData,
@@ -35,6 +36,8 @@ export default function EsEmailSignup() {
   const [step, setStep] = useState<Step>(1);
   const [data, setData] = useState<EsSignupData>(EMPTY_SIGNUP_DATA);
   const [errors, setErrors] = useState<FieldErrorMap>({});
+  // Errores del paso 2 aplazados mientras se corrigen los del paso 1 tras un 422 final
+  const [deferredErrors, setDeferredErrors] = useState<FieldErrorMap>({});
   const [genericError, setGenericError] = useState(false);
   const [pending, setPending] = useState(false);
 
@@ -59,12 +62,19 @@ export default function EsEmailSignup() {
   const submitStep1 = () =>
     run(
       () => validateStep1(data),
-      () => setStep(2),
+      () => {
+        // Al volver al paso 2 se muestran los errores aplazados del registro final
+        setErrors(deferredErrors);
+        setDeferredErrors({});
+        setStep(2);
+      },
       (e) => setErrors(e),
     );
 
-  const submitStep2 = () =>
-    run(
+  const submitStep2 = () => {
+    // Un nuevo envío descarta los errores aplazados
+    setDeferredErrors({});
+    return run(
       () => registerEmail(data),
       () => {
         // El token se descarta; se borran las contraseñas de memoria
@@ -72,13 +82,18 @@ export default function EsEmailSignup() {
         setStep("done");
       },
       (e) => {
+        const target = stepForErrors(e);
         setErrors(e);
-        setStep(stepForErrors(e));
+        setDeferredErrors(target === 1 ? step2ErrorsOf(e) : {});
+        setStep(target);
       },
     );
+  };
 
   const goBackToStep1 = () => {
+    if (pending) return;
     setErrors({});
+    setDeferredErrors({});
     setGenericError(false);
     setStep(1);
   };
@@ -108,6 +123,7 @@ export default function EsEmailSignup() {
               title="Registro"
               backHref={step === 1 ? "/es" : undefined}
               onBack={step === 2 ? goBackToStep1 : undefined}
+              backDisabled={pending}
             />
             <div className="px-5">
               <GenericAlert show={genericError} extraMessages={extraMessages} />

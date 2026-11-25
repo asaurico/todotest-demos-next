@@ -97,6 +97,11 @@ export function stepForErrors(errors: FieldErrorMap): 1 | 2 {
   return Object.keys(errors).some((field) => STEP1_FIELDS.includes(field)) ? 1 : 2;
 }
 
+// Errores que no pertenecen al paso 1: se guardan para mostrarlos al volver al paso 2
+export function step2ErrorsOf(errors: FieldErrorMap): FieldErrorMap {
+  return Object.fromEntries(Object.entries(errors).filter(([field]) => !STEP1_FIELDS.includes(field)));
+}
+
 // POST JSON sin credenciales; nunca registra datos personales
 export async function postJson(
   baseUrl: string | undefined,

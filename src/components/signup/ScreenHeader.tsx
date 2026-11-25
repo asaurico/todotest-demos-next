@@ -6,10 +6,13 @@ type ScreenHeaderProps = {
   title: string;
   backHref?: string;
   onBack?: () => void;
+  // Desactiva el botón atrás (p. ej. mientras hay un envío en curso)
+  backDisabled?: boolean;
 };
 
-export default function ScreenHeader({ title, backHref, onBack }: ScreenHeaderProps) {
-  const backClass = "-ml-1 rounded-full p-1 text-zinc-800 hover:bg-zinc-200";
+export default function ScreenHeader({ title, backHref, onBack, backDisabled = false }: ScreenHeaderProps) {
+  const backClass =
+    "-ml-1 rounded-full p-1 text-zinc-800 hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
   return (
     <header className="flex items-center gap-3 px-5 pt-6 pb-4">
       {backHref ? (
@@ -17,7 +20,7 @@ export default function ScreenHeader({ title, backHref, onBack }: ScreenHeaderPr
           <ChevronLeftIcon />
         </Link>
       ) : onBack ? (
-        <button type="button" onClick={onBack} aria-label="Volver" className={backClass}>
+        <button type="button" onClick={onBack} disabled={backDisabled} aria-label="Volver" className={backClass}>
           <ChevronLeftIcon />
         </button>
       ) : null}

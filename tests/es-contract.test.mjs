@@ -131,3 +131,12 @@ test("postJson: 500 con cuerpo no JSON es genérico", async () => {
   const stub = recordingFetch(() => new Response("<html>boom</html>", { status: 500 }));
   assert.deepEqual(await c.postJson("http://h", "/x", {}, stub.fn), { kind: "generic" });
 });
+
+test("step2ErrorsOf conserva solo los errores que no son del paso 1", () => {
+  const errors = { email: ["e"], password: ["p"], legon: ["l"], site: ["s"] };
+  assert.deepEqual(c.step2ErrorsOf(errors), { password: ["p"], legon: ["l"], site: ["s"] });
+});
+
+test("step2ErrorsOf devuelve {} si todos los errores son del paso 1", () => {
+  assert.deepEqual(c.step2ErrorsOf({ email: ["e"], cp: ["c"] }), {});
+});
