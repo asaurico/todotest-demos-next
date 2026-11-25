@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: PLANNED (M1-D, WORKER PLAN, 2026-11-25). Not approved for implementation. Code changes are allowed only after the M3 approval relayed by `orchestrator`.
+Status: ALIGNED (M2, WORKER PLAN ALIGNMENT, 2026-11-25; includes spec §13 Amendment B2: frozen consent texts and contract answers). Not approved for implementation. Code changes are allowed only after the M3 approval relayed by `orchestrator`.
 Tasks: D1 (Tasks 0–6), D2 (Task 7).
 Branch: `feature/cl-us-email-signup` (from `feature/multi-country-signup` @ 21af2d3).
 
@@ -18,7 +18,7 @@ Branch: `feature/cl-us-email-signup` (from `feature/multi-country-signup` @ 21af
 
 **Tech Stack:** Next.js 16.4.6 (App Router, `cacheComponents`, `partialPrefetching`), React 19.3, TypeScript 5 strict, Tailwind v4, Node 26 (`node --test` with native type stripping), and the global `playwright-cli`. No new npm dependencies.
 
-**Spec:** `/home/asauric/workspace/projects/todotest-old-orchestrator/docs/superpowers/specs/2026-11-25-cl-us-email-signup-design.md` (APPROVED 2026-11-25, including §12 Amendment B1: `/fl` replaces `/us`).
+**Spec:** `/home/asauric/workspace/projects/todotest-old-orchestrator/docs/superpowers/specs/2026-11-25-cl-us-email-signup-design.md` (APPROVED 2026-11-25, including §12 Amendment B1: `/fl` replaces `/us`, and §13 Amendment B2: consent texts and frozen technical answers).
 - Builds on `/home/asauric/workspace/projects/todotest-old-orchestrator/docs/superpowers/specs/2026-11-25-multi-country-signup-design.md` (A1–A3).
 - Global plan: `/home/asauric/workspace/projects/todotest-old-orchestrator/docs/superpowers/plans/2026-11-25-cl-us-email-signup.md`.
 - Brief: `/home/asauric/workspace/projects/todotest-old-orchestrator/docs/features/cl-us-email-signup/demos-next.md`.
@@ -68,7 +68,11 @@ Routes are `/`, `/es`, `/cl`, `/us` and `/es/registro`. All are static (○).
 - **Step 2 for Chile and the US:**
   - Same layout as Spain step 2, with the heading, subtitle and password hint "Entre 8 y 25 caracteres, con letras y números".
   - No promotions checkbox.
-  - Consent title, text and acceptance label are written literally from backend legal documents 9 (Chile) and 10 (US), once they are frozen at M2 (spec §6). Until then they are placeholders, which a unit test refuses to ship (Task 3).
+  - The "Privacidad y condiciones" card shows ONLY the title and the acceptance checkbox (`legon`). There is no AUTOINET paragraph and no link (spec §13 B2).
+  - Acceptance labels, written literally (spec §13 B2):
+    - Chile: "He leído y acepto las condiciones contenidas en la política de privacidad."
+    - US/Florida: "He leído y acepto las condiciones contenidas en la política de privacidad. Acepto recibir SMS con ofertas y promociones de Todotest, DimeOnline Inc. y sus afiliados y entiendo que puedo revocar mi consentimiento en cualquier momento."
+  - The password rule is the same for all sites, so the hint is unchanged (B2).
 - **CL/FL payloads:**
   - `site`, `platform:"web"`, the step-1 fields, `password`, `password_confirmation`, `legon`.
   - Never `pubon`, `nombre` or `cesion` (spec §5.1, §6).
@@ -105,7 +109,7 @@ Routes are `/`, `/es`, `/cl`, `/us` and `/es/registro`. All are static (○).
 4. **CL/FL payloads never carry `pubon`, `nombre` or `cesion`.**
    - Task 3: unit tests on the exact key sets.
    - Task 6/7: N9 (`request-body`).
-5. **A validate `site` outside {es, cl, fl}** returns a 422 on `site`, which is shown in the generic alert.
+5. **A validate `site` outside {es, cl, fl}** (unknown, missing or non-string) returns a 422 with only `site` ("Site desconocido."), which is shown in the generic alert.
    - Task 4: the mock returns it.
    - Task 6: N13, by rewriting the request body with `playwright-cli route`.
    - Task 7: a curl check.
@@ -121,7 +125,7 @@ Routes are `/`, `/es`, `/cl`, `/us` and `/es/registro`. All are static (○).
 | `src/lib/signup/cl-contract.ts` | create, pure | `ClSignupData`, `CL_STEP1_FIELDS`, `EMPTY_CL_SIGNUP_DATA`, `buildClValidatePayload`, `buildClRegisterPayload` |
 | `src/lib/signup/fl-contract.ts` | create, pure | Same set for `fl` (`tel`) |
 | `src/lib/signup/permisos-cl.ts` | create, pure | `PERMISOS_CL` |
-| `src/lib/signup/consent-texts.ts` | create, pure | `ConsentTexts` type; `CONSENT_ES` (current text, verbatim), `CONSENT_CL`, `CONSENT_FL` (frozen at M2) |
+| `src/lib/signup/consent-texts.ts` | create, pure | `ConsentTexts` type; `CONSENT_ES` (current text, verbatim), `CONSENT_CL`, `CONSENT_FL` (frozen in spec §13 B2) |
 | `src/lib/signup/api.ts` | modify | `postValidate(payload)` and `postRegister(payload)` bound to the base URL and global `fetch` |
 | `src/components/signup/TwoStepSignup.tsx` | create, `"use client"` | Generic flow container (state machine moved from `EsEmailSignup`) |
 | `src/components/signup/EmailField.tsx` | create | The email field extracted verbatim from `Step1Form` (shared by ES, CL, FL) |
@@ -189,10 +193,10 @@ Routes are `/`, `/es`, `/cl`, `/us` and `/es/registro`. All are static (○).
 **Interfaces (produces):**
 - `ConsentTexts`:
   - `title: string` ("Privacidad y condiciones")
-  - `paragraphs: string[]`
+  - `paragraphs: string[]` (empty for CL/FL; the card then renders no paragraph)
   - `acceptLabel: string`
-  - `link?: { href: string; label: string }`
   - `promotionsLabel?: string`
+  - No link field: no site shows a link (B2).
 - `CONSENT_ES` holds the current ES text verbatim (paragraph, `legon` label, `pubon` label).
 - `TwoStepSignup<D extends BaseStep2Data>` props:
   - `{ accessHref: string; initialData: D; step1Fields: readonly string[]; renderedFields: readonly string[]; validate: (d: D) => Promise<ApiOutcome>; register: (d: D) => Promise<ApiOutcome>; renderStep1: (p: StepRenderProps<D>) => ReactNode; consent: ConsentTexts }`
@@ -248,10 +252,10 @@ Routes are `/`, `/es`, `/cl`, `/us` and `/es/registro`. All are static (○).
   - `tests/fl-contract.test.mjs`: the same shape with `tel`, plus "tel se envía tal cual": `buildFlValidatePayload({ ...EMPTY, tel: " 305 555 0123" }).tel === " 305 555 0123"`.
   - `tests/consent-texts.test.mjs`, extended:
     - "CL/FL sin casilla de promociones": `promotionsLabel === undefined`.
-    - "CL/FL sin marcadores pendientes": no string in `CONSENT_CL`/`CONSENT_FL` contains `PENDIENTE`.
-    - Exact `title`, `paragraphs`, `acceptLabel` and `link` equal to the texts frozen at M2 for doc 9 and doc 10.
+    - "CL/FL sin párrafo ni enlace": `paragraphs` deep-equals `[]`.
+    - Exact `title` ("Privacidad y condiciones") and `acceptLabel` equal to the Chile and US/Florida labels in Global Constraints (spec §13 B2).
 - [ ] **Step 2:** Run `npm test`. Expected: FAIL (modules missing).
-- [ ] **Step 3:** Implement the three modules. Write the frozen M2 consent texts literally. If M2 has not frozen them, stop and report `BLOCKED`: placeholders `[PENDIENTE M2: doc 9]` / `[PENDIENTE M2: doc 10]` must never be committed as final.
+- [ ] **Step 3:** Implement the three modules, writing the B2 consent labels literally.
 - [ ] **Step 4:** Run `npm test` (all pass) and `npm run lint` (0).
 - [ ] **Step 5:** Commit `feat(signup): contratos de Chile y Estados Unidos`.
 
@@ -262,7 +266,7 @@ Routes are `/`, `/es`, `/cl`, `/us` and `/es/registro`. All are static (○).
 Rules (spec §5, §6; the mock only imitates the backend, and its messages are illustrative except for `tel`):
 
 **Site and step-1 rules (`step1Errors(site, body)`)**
-- **Site:** `site ∉ {es, cl, fl}` → `{ site: ["El sitio seleccionado no es válido."] }` only.
+- **Site:** `site` unknown, missing or not a string → 422 with only `{ site: ["Site desconocido."] }` (spec §13 B2).
 - **`es`:** unchanged.
 - **`cl`:**
   - `email` is required.
@@ -286,7 +290,7 @@ Rules (spec §5, §6; the mock only imitates the backend, and its messages are i
 - Limits stay 20/20 (A2).
 
 - [ ] **Step 1: Curl expectations script.** Write `<scratchpad>/mock-checks.sh` with these `curl -s -o /dev/null -w '%{http_code}'` cases; expected codes are in brackets:
-  - validate `{site:"xx"}` [422 `site`]
+  - validate `{site:"xx"}`, `{}` and `{site:1}` [422, only `site`: "Site desconocido."]
   - cl empty [422 email+permiso]
   - cl `permiso:"chb"` + valid email [204]
   - cl `permiso:"X"` [422]
@@ -360,12 +364,12 @@ Rules (spec §5, §6; the mock only imitates the backend, and its messages are i
 | N5 | Empty "Continuar" → POST validate 422 → errors next to email/permiso (CL) and email/tel with "El teléfono es necesario." (US); stays on step 1 | D-AC3 |
 | N6 | US `tel` "305 555 0123" → `request-body` has it verbatim; 422 on `tel` shown next to the field, no generic alert | RF3 |
 | N7 | Valid step 1 → 204 → step 2 (both) | D-AC3 |
-| N8 | Step 2 (both): no promotions checkbox; title, text, acceptance label and link match the frozen doc 9 / doc 10 texts; empty submit → 422 password/legon shown, stays on step 2 | D-AC4 |
+| N8 | Step 2 (both): the "Privacidad y condiciones" card has only the acceptance checkbox, with the exact B2 label (Chile / US-Florida); no AUTOINET paragraph, no link, no promotions checkbox; password hint unchanged; empty submit → 422 password/legon shown, stays on step 2 | D-AC4 |
 | N9 | Valid submit → 201 → success view; `request-body` keys are exactly `site, email, permiso\|tel, platform, password, password_confirmation, legon` (no `pubon`/`nombre`/`cesion`); local/session storage and cookies empty | D-AC4, RF4 |
 | N10 | `mock-late-taken@` (both), `mock-late-permiso@` (CL), `mock-late-tel@` (US) → back to step 1 with the field error, data kept; the password mismatch in the same submit reappears on step 2 after "Continuar" | D-AC5, RF2 |
 | N11 | `mock-429@` (step 1), `mock-late-500@` (step 2), and the mock stopped (step 1) → generic alert, data kept, same step (both countries for 429; one country each for the others) | D-AC5 |
 | N12 | The step-2 back arrow keeps all data; the back arrow is disabled while the final submit is pending (FIXc technique: 4 s route delay) — both | D-AC5 |
-| N13 | `route` rewrites the validate body `site` to `"xx"` → 422 `site` message shown in the generic alert, data kept | RF5 |
+| N13 | `route` rewrites the validate body `site` to `"xx"` → 422 with "Site desconocido." shown in the generic alert, data kept | RF5 |
 | N14 | Eye toggles work independently (CL) | spec §6 |
 | C15+ | `git grep -nE 'todotest\.(com\|es)\|https://' -- src .env.example` shows no API host other than localhost | D-AC7 (carried) |
 
@@ -417,18 +421,26 @@ Starts only after `orchestrator` reports B1 `TESTED`.
 - **Spain regression from the refactor.**
   - Mitigated by the HTML baseline diff (Tasks 2 and 5), the unchanged ES unit assertions, and the full C1–C16/FIXa/FIXc re-run.
   - Residual risk: client-only behaviour after step 1 is not covered by the HTML diff. It is covered by playwright.
-- **Consent texts not yet frozen.** Task 3 is `BLOCKED` until M2 provides the literal doc 9 and doc 10 texts. A unit test rejects placeholders.
-- **Legal text fidelity.** Long legal text and its link may not fit the Spain card layout. The visual review of N8 decides.
+- **Consent layout.** The long US/Florida label sits in the same card style as Spain's checkbox labels. The visual review of N8 decides whether it reads well. The visible Chile text is shorter than doc 9, which is the user's decision (B2); the backend still records doc 9.
 - **Real-email side effect in D2.** This depends on Horizon being paused before any register call. Task 7 does not start registrations without that confirmation.
 - **Removing `/us` breaks old links.** This is accepted (B1, no redirect).
 - **Phone autofill.** Browsers may autofill `tel` in national format without `+`. The backend then returns 422 on `tel`, which is shown next to the field (RF3). Accepted.
 - **Mock drift.** Mock messages for `site`/`permiso`/`tel`-format are illustrative. Only the real backend run (Task 7) proves the backend's texts.
 - **Tooling assumptions carried over.** The Node ≥ 22.18 type stripping requirement for `npm test`, and playwright-cli needing the repo config, are unchanged from the previous plan.
 
-## Contract questions (for M2)
+## Contract questions: resolved at M2 (spec §13 Amendment B2, 2026-11-25)
 
-1. **Consent texts:** the exact title, body, acceptance label and link (if any) of `legal_documentos` 9 (Chile) and 10 (US/FLORIDA), as they should be shown. Is there a link to the full document, and is it absolute, or should no link be shown?
-2. **Error keys:** do the `cl`/`fl` 422 responses from validate and register use the keys `email`, `permiso`, `tel` and `site`, with the same `{message, errors}` shape as `es`? Is the password-mismatch key still `password`?
-3. **Permiso case:** is `permiso` accepted case-insensitively on validate as on register? demos-next always sends uppercase codes, so this is informational.
-4. **Unsupported site message:** the exact message for an unsupported `site` on validate. Informational: it is shown in the generic alert as received.
-5. **Password hint:** do the `cl`/`fl` password rules match Spain ("Entre 8 y 25 caracteres, con letras y números")? If not, the hint must be per-site.
+1. **Consent texts:** frozen.
+   - Chile and US/Florida show only the acceptance checkbox, with the labels quoted in Global Constraints.
+   - There is no paragraph and no link: the DB has no policy URL.
+   - The backend still records doc 9 (Chile) and doc 10 (US).
+   - Written literally in Task 3 and checked in N8.
+2. **422 shape and keys:** the 422 shape is unchanged (`{message, errors: Record<field, string[]>}`).
+   - The cl/fl keys are `email`, `permiso`, `tel` and `site`.
+   - The password-mismatch key is `password`.
+   - The rendered fields in Task 5 match these keys.
+3. **Permiso case:** `permiso` is case-insensitive on both endpoints, and demos-next sends uppercase codes.
+4. **Unsupported site:** an unknown, missing or non-string `site` on validate returns a 422 with only `site` ("Site desconocido."), shown in the generic alert. The mock mirrors this (Task 4), and N13 checks it.
+5. **Password hint:** the password rule is identical for all sites, so the hint stays "Entre 8 y 25 caracteres, con letras y números".
+
+No open contract questions remain.
