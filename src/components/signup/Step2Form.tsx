@@ -1,6 +1,7 @@
 // Paso 2 del registro ES (pantalla 4). Sin validación en cliente.
 import { useState, type FormEvent } from "react";
-import type { EsSignupData, FieldErrorMap } from "@/lib/signup/es-contract";
+import type { FieldErrorMap } from "@/lib/signup/contract";
+import type { EsSignupData } from "@/lib/signup/es-contract";
 import FieldErrors from "./FieldErrors";
 import { EyeIcon, EyeOffIcon, ShieldIcon } from "./icons";
 import { PrimaryButton, StepProgress, inputClass, labelClass } from "./ui";

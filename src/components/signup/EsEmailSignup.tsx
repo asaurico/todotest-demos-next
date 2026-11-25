@@ -2,15 +2,15 @@
 // Flujo de registro ES por email en 2 pasos. Los datos viven solo en memoria (estado de React).
 import Link from "next/link";
 import { useState } from "react";
+import { step2ErrorsOf, stepForErrors, type ApiOutcome, type FieldErrorMap } from "@/lib/signup/contract";
 import {
   EMPTY_SIGNUP_DATA,
-  step2ErrorsOf,
-  stepForErrors,
-  type ApiOutcome,
+  STEP1_FIELDS,
+  buildRegisterPayload,
+  buildValidatePayload,
   type EsSignupData,
-  type FieldErrorMap,
 } from "@/lib/signup/es-contract";
-import { registerEmail, validateStep1 } from "@/lib/signup/api";
+import { postRegister, postValidate } from "@/lib/signup/api";
 import ScreenHeader from "./ScreenHeader";
 import Step1Form from "./Step1Form";
 import Step2Form from "./Step2Form";
@@ -61,7 +61,7 @@ export default function EsEmailSignup() {
 
   const submitStep1 = () =>
     run(
-      () => validateStep1(data),
+      () => postValidate(buildValidatePayload(data)),
       () => {
         // Al volver al paso 2 se muestran los errores aplazados del registro final
         setErrors(deferredErrors);
@@ -75,16 +75,16 @@ export default function EsEmailSignup() {
     // Un nuevo envío descarta los errores aplazados
     setDeferredErrors({});
     return run(
-      () => registerEmail(data),
+      () => postRegister(buildRegisterPayload(data)),
       () => {
         // El token se descarta; se borran las contraseñas de memoria
         setData((d) => ({ ...d, password: "", passwordConfirmation: "" }));
         setStep("done");
       },
       (e) => {
-        const target = stepForErrors(e);
+        const target = stepForErrors(e, STEP1_FIELDS);
         setErrors(e);
-        setDeferredErrors(target === 1 ? step2ErrorsOf(e) : {});
+        setDeferredErrors(target === 1 ? step2ErrorsOf(e, STEP1_FIELDS) : {});
         setStep(target);
       },
     );

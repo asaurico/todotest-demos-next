@@ -1,6 +1,7 @@
 // Paso 1 del registro ES (pantalla 3). Sin validación en cliente: noValidate y sin restricciones HTML.
 import type { FormEvent } from "react";
-import type { EsSignupData, FieldErrorMap } from "@/lib/signup/es-contract";
+import type { FieldErrorMap } from "@/lib/signup/contract";
+import type { EsSignupData } from "@/lib/signup/es-contract";
 import { PERMISOS_ES } from "@/lib/signup/permisos-es";
 import FieldErrors from "./FieldErrors";
 import { MailIcon, UserIcon } from "./icons";
