@@ -140,7 +140,7 @@ export function postJson(baseUrl: string | undefined, path: string, payload: Rec
   - Verify: exactly 14 entries, there is no `X`, and the order is as above (D-AC8).
 - [ ] **Step 3:** Create `.env.example` with `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1` and a comment saying never to use a production URL and to use `http://localhost:8001/api/v1` for the mock. Add `!.env.example` to `.gitignore` right after `.env*`.
 - [ ] **Step 4: Verify:** `git check-ignore -v .env.example` prints nothing (not ignored), `git check-ignore .env.local` prints the path, and `npm run lint`, `npm run build` and `npm test` all pass.
-- [ ] **Step 5: Commit** these files: `feat(signup): configuración de API y lista de permisos provisional`.
+- [ ] **Step 5: Commit** `src/lib/signup/api.ts`, `src/lib/signup/permisos-es.ts`, `.env.example` and only the `!.env.example` hunk of `.gitignore` (`git add -p .gitignore`; never the user's `.playwright-cli/` hunk). Check `git diff --cached` before committing. Message: `feat(signup): configuración de API y lista de permisos ES`.
 
 ### Task 3: Mock API server (D2)
 
@@ -229,9 +229,23 @@ Behaviour:
   - curl `/es/registro` contains `Finaliza tu registro`, `Selecciona tu permiso`, `Soy profesional de la formación vial` and `Paso 1 de 2`.
 - [ ] **Step 3: Commit:** `feat(signup): flujo de registro ES en dos pasos`.
 
-### Task 6: Manual browser checklist against the mock (D2 evidence)
+### Task 6: Browser checklist against the mock with playwright-cli (D2 evidence)
 
-This is run with `npm run mock:api` plus `npm run build && npx next start` with `NEXT_PUBLIC_API_BASE_URL=http://localhost:8001/api/v1` in `.env.local` (not committed). demos-next has no browser automation, so the interactive items are done by a human (user or orchestrator-designated). demos-next provides the setup and records the results it gets back. The mock server log (method/path/status) is used as evidence that requests were sent.
+This is run with `npm run mock:api` plus `npm run build && npx next start` with `NEXT_PUBLIC_API_BASE_URL=http://localhost:8001/api/v1` in `.env.local` (not committed). demos-next executes C1–C16 itself with `playwright-cli` (the `playwright-cli` skill; a global binary under the user's nvm and browsers in `~/.cache/ms-playwright`, so there are no npm dependencies, no `package.json` change and no Playwright test files in the repo). The mock server log (method/path/status) is a second source of evidence that requests were sent. A human reviews only visual fidelity against screens 1/3/4, using the screenshots.
+
+`playwright-cli` rules:
+- Always pass `--config=/home/asauric/workspace/projects/todotest-demos/.playwright/cli.config.json` (chromium channel). Without it the default `chrome` channel is missing and `open` fails.
+- Run `playwright-cli` with the working directory set to the evidence folder `<scratchpad>/e2e/<run>/`, where `<scratchpad>` is `/tmp/claude-1000/-home-asauric-workspace-projects-todotest-demos/94335e7d-97aa-4841-9e20-a13de965f86a/scratchpad`. Its `.playwright-cli/` output then never lands in the repo.
+- Use named sessions (`-s=mock`, `-s=enus`) and close them with `playwright-cli close-all` at the end.
+- C11 uses a copy of the config in `<scratchpad>/e2e/cli.config.en-US.json` that adds `"contextOptions": { "locale": "en-US" }` under `browser`. `eval "navigator.language"` must return `en-US` first.
+
+Tool mapping:
+- Navigation and DOM: `goto`, `click`, `dblclick`, `fill`, `select`, `check`, `snapshot`, `find`, `eval`.
+- Network: `requests`, `request-body`, `response-body`; `route` only as a fallback to force a status code.
+- Offline: `network-state-set offline`, or stop the mock server.
+- Storage: `localstorage-list`, `sessionstorage-list`, `cookie-list`.
+- Evidence: `screenshot`.
+- C5: `dblclick` on "Continuar", then count the POSTs to `/register/email/validate` in `requests` (must be 1).
 
 | ID | Check | D-AC / RF |
 |---|---|---|
@@ -245,16 +259,19 @@ This is run with `npm run mock:api` plus `npm run build && npx next start` with 
 | C8 | Valid step 1 → step 2; "Confirmar registro" with empty passwords and unchecked privacy → 422 on password and legon, stays on step 2 | D-AC4, RF3 |
 | C9 | `mock-late-taken@x.com` → validate 204, register 422 → back on step 1 with email error, all data kept | D-AC6, RF1 |
 | C10 | `mock-500@x.com` at step 1, and `mock-late-429@x.com` / `mock-late-500@x.com` at step 2 → generic message, data kept, stays on the step | D-AC6, RF4 |
-| C11 | Browser in en-US locale: pick a date; mock receives `fnace` `YYYY-MM-DD` (devtools Network payload) | RF2 |
+| C11 | Browser in en-US locale: pick a date; `request-body` shows `fnace` `YYYY-MM-DD` | RF2 |
 | C12 | Back arrow on step 2 returns to step 1 with all values; forward again keeps passwords | D-AC6 |
-| C13 | Valid full submit → success view; DevTools Application shows no storage entries | D-AC5 (mock), D-AC7 |
+| C13 | Valid full submit → success view; `localstorage-list`, `sessionstorage-list` and `cookie-list` are empty | D-AC5 (mock), D-AC7 |
 | C14 | Eye toggles show/hide each password independently | spec §6 |
 | C16 | Permiso dropdown shows exactly the 14 entries of spec §12.1 in order (placeholder first); DevTools payload sends the code (e.g. selecting "C1/C (Camión)" sends `permiso: "C"`) | D-AC8 |
 | C15 | `git grep -nE 'todotest\.(com|es)|https://' -- src .env.example` shows no API host other than localhost | D-AC7 |
 
-- [ ] **Step 1:** Prepare the environment and run C15 plus the curl/grep checks myself.
-- [ ] **Step 2:** Hand C1–C14 to the tester via `orchestrator`, collect the results, and fix any failures, re-running the affected checks.
-- [ ] **Step 3:** Report `TESTED` (D1+D2) with commits, command outputs and checklist results.
+- [ ] **Step 1: Setup.** Create `.env.local` with `NEXT_PUBLIC_API_BASE_URL=http://localhost:8001/api/v1` (never committed). Run `npm run build`, start `npx next start -p <free port>` and `npm run mock:api` in the background, and create the evidence folder `<scratchpad>/e2e/mock-<timestamp>/`.
+- [ ] **Step 2:** Run C15 (grep).
+- [ ] **Step 3:** Run C1–C14 and C16 with `playwright-cli`. Each check gets a subfolder `C<n>/` holding a screenshot, the snapshot `.yml`, and text dumps of the relevant `requests`/`request-body`/`response-body`. Record pass/fail per check.
+- [ ] **Step 4:** Fix any failures in code (commit per fix) and re-run the affected checks plus `npm run lint`, `npm run build` and `npm test`.
+- [ ] **Step 5:** Tear down. Stop the servers, run `playwright-cli close-all`, and confirm that `git status` shows no new files from the runs.
+- [ ] **Step 6:** Report `TESTED` (D1+D2) with commits, command outputs, a per-check results table and evidence paths. Ask for the human visual-fidelity review of the screenshots for C2 (screen 1), C3 (screen 3) and C8 (screen 4).
 
 ### Task 7: Local integration against the backend branch (D3 → D-AC3, D-AC5, D-AC6)
 
@@ -262,7 +279,7 @@ Starts only after `orchestrator` reports B1 `TESTED` and backend-laravel runs it
 
 - [ ] **Step 1:** Set `.env.local` to `http://localhost:8000/api/v1`, then rebuild and start.
 - [ ] **Step 2:** Run a curl preflight: `curl -si -X OPTIONS -H 'Origin: http://localhost:3000' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,accept' http://localhost:8000/api/v1/register/email/validate` must allow the origin. This is read-only.
-- [ ] **Step 3:** Run checklist C3, C4, C8, C16, C9 (using a second registration of an email created during the test), C11, C12 and C13 against the real backend. The final submit uses only a mailbox controlled by the team (provided via orchestrator). A 429 is exercised only if backend-laravel agrees (11 quick validates).
+- [ ] **Step 3:** Run checklist C3, C4, C8, C16, C9 (using a second registration of an email created during the test), C11, C12 and C13 against the real backend with `playwright-cli`, under the same rules and evidence layout as Task 6 (`<scratchpad>/e2e/laravel-<timestamp>/`). The final submit uses only a mailbox controlled by the team (provided via orchestrator). A 429 is exercised only if backend-laravel agrees (21 quick validates, limit 20/min). The verification email received in the mailbox (D-AC5) is checked by the human. The DB check stays with backend-laravel (Step 4).
 - [ ] **Step 4:** Ask backend-laravel (via orchestrator) for a read-only DB check of the created user(s) (`pais=es`, permiso) and for cleanup of the local DB afterwards. Report the results.
 - [ ] **Step 5:** Commit any fixes, then report `TESTED` (D3).
 
@@ -274,7 +291,10 @@ Each task is a separate commit on `feature/multi-country-signup`, so a revert pe
 
 ## Risks
 
-- **Interactive behaviour needs a human browser tester.** demos-next can only run lint, build, unit tests and curl.
+- **The browser tool needs the repo config.** `playwright-cli` must always get `--config` pointing at the repo's `.playwright/cli.config.json`. Without it the missing `chrome` channel makes `open` fail.
+- **Browser artefacts must stay out of the repo.** Snapshots, screenshots and dumps (which may contain test emails and dummy passwords) are written only under the scratchpad. Runs use the scratchpad as working directory, and the teardown verifies with `git status`.
+- **Some checks stay with people.** Visual fidelity is a human judgement based on the screenshots. D-AC5's mailbox check (human) and DB check (backend-laravel) also stay outside demos-next.
+- **Untracked playwright files.** The user's uncommitted playwright setup files (the `.gitignore` hunk for `.playwright-cli/`, `.claude/skills/`, `.playwright/`) are pending a user decision. Until then they are never included in demos-next commits: `.gitignore` edits are staged hunk by hunk (`git add -p`) with only the `!.env.example` line.
 - **Changing the URL requires a rebuild.** `NEXT_PUBLIC_API_BASE_URL` is inlined at build time, so switching between the mock and Laravel requires a rebuild or a dev server restart. This is documented in the README.
 - **Real backend behaviours the mock may not reproduce.** If backend preflight or CORS behaves differently from the research claim (`*`), browser calls fail with a generic message. Task 7 Step 2 detects this.
 - **Slow responses.** `email:dns` validation in the backend can be slow or flaky offline, and the button stays disabled meanwhile.
