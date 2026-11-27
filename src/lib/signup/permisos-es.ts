@@ -1,6 +1,8 @@
 // Lista congelada de permisos ES (spec §12.1, Amendment A1): se envía `code`, se muestra `label`.
 // El permiso X no es una opción.
-export const PERMISOS_ES: readonly { code: string; label: string }[] = [
+import type { PermisoOption } from "./contract";
+
+export const PERMISOS_ES: readonly PermisoOption[] = [
   { code: "B", label: "B (Turismo)" },
   { code: "A", label: "A1/A2 (Motocicleta)" },
   { code: "AM", label: "AM (Ciclomotor)" },

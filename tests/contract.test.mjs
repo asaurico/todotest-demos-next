@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import * as c from "../src/lib/signup/contract.ts";
 
 // Conjuntos de campos del paso 1 por país
-const ES_FIELDS = ["nombre", "email", "fnace", "cp", "permiso", "profesional"];
-const CL_FIELDS = ["email", "permiso"];
+const ES_FIELDS = ["nombre", "email", "fnace", "cp", "profesional"];
+const CL_FIELDS = ["email"];
 const FL_FIELDS = ["email", "tel"];
 
 test("interpretResponse: 204 y 201 son ok (sin token)", () => {
@@ -41,7 +41,7 @@ test("interpretResponse: 429, 500 y 404 son genéricos", () => {
 
 test("stepForErrors: cualquier campo del paso 1 lleva al paso 1", () => {
   assert.equal(c.stepForErrors({ email: ["x"], password: ["y"] }, ES_FIELDS), 1);
-  assert.equal(c.stepForErrors({ permiso: ["x"] }, ES_FIELDS), 1);
+  assert.equal(c.stepForErrors({ cp: ["x"] }, ES_FIELDS), 1);
 });
 
 test("stepForErrors: errores sin campo del paso 1 se quedan en el paso 2", () => {
@@ -50,9 +50,19 @@ test("stepForErrors: errores sin campo del paso 1 se quedan en el paso 2", () =>
   assert.equal(c.stepForErrors({ site: ["y"] }, ES_FIELDS), 2);
 });
 
-test("stepForErrors: permiso (Chile) y tel (EE. UU.) vuelven al paso 1", () => {
-  assert.equal(c.stepForErrors({ permiso: ["x"], password: ["y"] }, CL_FIELDS), 1);
+test("stepForErrors: email (Chile) y tel (EE. UU.) vuelven al paso 1", () => {
+  assert.equal(c.stepForErrors({ email: ["x"], password: ["y"] }, CL_FIELDS), 1);
   assert.equal(c.stepForErrors({ tel: ["x"] }, FL_FIELDS), 1);
+});
+
+test("stepForErrors: permiso es del paso 2 en todos los países", () => {
+  for (const fields of [ES_FIELDS, CL_FIELDS, FL_FIELDS]) {
+    assert.equal(c.stepForErrors({ permiso: ["x"] }, fields), 2);
+  }
+});
+
+test("stepForErrors: email + permiso vuelve al paso 1", () => {
+  assert.equal(c.stepForErrors({ email: ["e"], permiso: ["p"] }, CL_FIELDS), 1);
 });
 
 test("stepForErrors: sin campos del paso 1 de EE. UU. se queda en el paso 2", () => {
@@ -122,4 +132,9 @@ test("step2ErrorsOf devuelve {} si todos los errores son del paso 1", () => {
 
 test("step2ErrorsOf aplaza los errores del paso 2 de EE. UU.", () => {
   assert.deepEqual(c.step2ErrorsOf({ tel: ["t"], password: ["p"] }, FL_FIELDS), { password: ["p"] });
+});
+
+test("step2ErrorsOf aplaza permiso", () => {
+  const errors = { email: ["e"], permiso: ["p"], password: ["w"] };
+  assert.deepEqual(c.step2ErrorsOf(errors, ES_FIELDS), { permiso: ["p"], password: ["w"] });
 });

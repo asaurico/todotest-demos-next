@@ -9,6 +9,7 @@ import {
   type EsSignupData,
 } from "@/lib/signup/es-contract";
 import { postRegister, postValidate } from "@/lib/signup/api";
+import { PERMISOS_ES } from "@/lib/signup/permisos-es";
 import Step1Form from "./Step1Form";
 import TwoStepSignup from "./TwoStepSignup";
 
@@ -37,6 +38,7 @@ export default function EsEmailSignup() {
       register={(d) => postRegister(buildRegisterPayload(d))}
       renderStep1={(props) => <Step1Form {...props} />}
       consent={CONSENT_ES}
+      permisos={PERMISOS_ES}
     />
   );
 }

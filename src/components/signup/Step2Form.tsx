@@ -1,6 +1,7 @@
-// Paso 2 del registro por email (pantalla 4), común a todos los países. Sin validación en cliente.
+// Paso 2 del registro por email (pantalla 4), común a todos los países: permiso, contraseñas y consentimientos.
+// Sin validación en cliente.
 import { useState, type FormEvent } from "react";
-import type { BaseStep2Data, FieldErrorMap } from "@/lib/signup/contract";
+import type { BaseStep2Data, FieldErrorMap, PermisoOption } from "@/lib/signup/contract";
 import type { ConsentTexts } from "@/lib/signup/consent-texts";
 import FieldErrors from "./FieldErrors";
 import { EyeIcon, EyeOffIcon, ShieldIcon } from "./icons";
@@ -16,6 +17,8 @@ type Step2FormProps = {
   onChange: (patch: Partial<Step2FormData>) => void;
   onSubmit: () => void;
   consent: ConsentTexts;
+  // Opciones de permiso del país (primer campo del paso 2)
+  permisos: readonly PermisoOption[];
 };
 
 // Campo de contraseña con botón mostrar/ocultar independiente
@@ -65,11 +68,12 @@ function PasswordField(props: {
   );
 }
 
-export default function Step2Form({ data, errors, pending, onChange, onSubmit, consent }: Step2FormProps) {
+export default function Step2Form({ data, errors, pending, onChange, onSubmit, consent, permisos }: Step2FormProps) {
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     onSubmit();
   };
+  const permisoInvalid = Boolean(errors.permiso?.length);
 
   return (
     <form noValidate onSubmit={handleSubmit} className="flex flex-col">
@@ -78,6 +82,28 @@ export default function Step2Form({ data, errors, pending, onChange, onSubmit, c
         <p className="mb-4 text-sm text-zinc-700">
           Protege tu cuenta para guardar tu progreso y estadísticas de estudio.
         </p>
+        {/* Sin preselección: si no se elige, se envía vacío y el backend lo indica */}
+        <div className="mb-3">
+          <label htmlFor="permiso" className={labelClass}>
+            Permiso*
+          </label>
+          <select
+            id="permiso"
+            value={data.permiso}
+            onChange={(e) => onChange({ permiso: e.target.value })}
+            className={inputClass}
+            aria-invalid={permisoInvalid}
+            aria-describedby={permisoInvalid ? "err-permiso" : undefined}
+          >
+            <option value="">Selecciona tu permiso</option>
+            {permisos.map((p) => (
+              <option key={p.code} value={p.code}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          <FieldErrors id="err-permiso" messages={errors.permiso} />
+        </div>
         <PasswordField
           id="password"
           label="Contraseña"

@@ -4,12 +4,17 @@ import assert from "node:assert/strict";
 import * as c from "../src/lib/signup/cl-contract.ts";
 import { PERMISOS_CL } from "../src/lib/signup/permisos-cl.ts";
 
-test("CL_STEP1_FIELDS contiene email y permiso", () => {
-  assert.deepEqual([...c.CL_STEP1_FIELDS], ["email", "permiso"]);
+test("CL_STEP1_FIELDS contiene solo email", () => {
+  assert.deepEqual([...c.CL_STEP1_FIELDS], ["email"]);
 });
 
 test("buildClValidatePayload envía site cl y los campos vacíos", () => {
-  assert.deepEqual(c.buildClValidatePayload(c.EMPTY_CL_SIGNUP_DATA), { site: "cl", email: "", permiso: "" });
+  assert.deepEqual(c.buildClValidatePayload(c.EMPTY_CL_SIGNUP_DATA), { site: "cl", email: "" });
+});
+
+test("buildClValidatePayload no envía permiso y sus claves son site + CL_STEP1_FIELDS", () => {
+  const payload = c.buildClValidatePayload({ ...c.EMPTY_CL_SIGNUP_DATA, permiso: "CHB" });
+  assert.deepEqual(Object.keys(payload).sort(), ["site", ...c.CL_STEP1_FIELDS].sort());
 });
 
 test("buildClRegisterPayload envía exactamente los 7 campos", () => {

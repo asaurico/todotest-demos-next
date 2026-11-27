@@ -9,6 +9,7 @@ import {
   type ClSignupData,
 } from "@/lib/signup/cl-contract";
 import { postRegister, postValidate } from "@/lib/signup/api";
+import { PERMISOS_CL } from "@/lib/signup/permisos-cl";
 import ClStep1Form from "./ClStep1Form";
 import TwoStepSignup from "./TwoStepSignup";
 
@@ -26,6 +27,7 @@ export default function ClEmailSignup() {
       register={(d) => postRegister(buildClRegisterPayload(d))}
       renderStep1={(props) => <ClStep1Form {...props} />}
       consent={CONSENT_CL}
+      permisos={PERMISOS_CL}
     />
   );
 }

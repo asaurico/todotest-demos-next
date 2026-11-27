@@ -9,6 +9,7 @@ import {
   type ApiOutcome,
   type BaseStep2Data,
   type FieldErrorMap,
+  type PermisoOption,
 } from "@/lib/signup/contract";
 import type { ConsentTexts } from "@/lib/signup/consent-texts";
 import ScreenHeader from "./ScreenHeader";
@@ -36,6 +37,8 @@ type TwoStepSignupProps<D extends BaseStep2Data> = {
   register: (data: D) => Promise<ApiOutcome>;
   renderStep1: (props: StepRenderProps<D>) => ReactNode;
   consent: ConsentTexts;
+  // Opciones del desplegable de permiso del paso 2
+  permisos: readonly PermisoOption[];
 };
 
 type Step = 1 | 2 | "done";
@@ -49,6 +52,7 @@ export default function TwoStepSignup<D extends BaseStep2Data>({
   register,
   renderStep1,
   consent,
+  permisos,
 }: TwoStepSignupProps<D>) {
   const [step, setStep] = useState<Step>(1);
   const [data, setData] = useState<D>(initialData);
@@ -152,10 +156,11 @@ export default function TwoStepSignup<D extends BaseStep2Data>({
                 data={data as Step2FormData}
                 errors={errors}
                 pending={pending}
-                // El paso 2 solo modifica campos comunes (y pubon donde existe)
+                // El paso 2 solo modifica campos comunes (permiso, contraseñas, legon y pubon donde existe)
                 onChange={(patch) => onChange(patch as Partial<D>)}
                 onSubmit={submitStep2}
                 consent={consent}
+                permisos={permisos}
               />
             )}
           </>

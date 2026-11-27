@@ -8,12 +8,16 @@ export type ApiOutcome = { kind: "ok" } | { kind: "fields"; errors: FieldErrorMa
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
-// Datos del paso 2 comunes a todos los países
+// Datos del paso 2 comunes a todos los países (el permiso se pide en el paso 2)
 export type BaseStep2Data = {
+  permiso: string;
   password: string;
   passwordConfirmation: string;
   legon: boolean;
 };
+
+// Opción de la lista de permisos: se envía `code`, se muestra `label`
+export type PermisoOption = { code: string; label: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

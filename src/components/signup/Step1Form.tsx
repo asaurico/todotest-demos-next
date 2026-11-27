@@ -2,7 +2,6 @@
 import type { FormEvent } from "react";
 import type { FieldErrorMap } from "@/lib/signup/contract";
 import type { EsSignupData } from "@/lib/signup/es-contract";
-import { PERMISOS_ES } from "@/lib/signup/permisos-es";
 import EmailField from "./EmailField";
 import FieldErrors from "./FieldErrors";
 import { UserIcon } from "./icons";
@@ -88,27 +87,6 @@ export default function Step1Form({ data, errors, pending, onChange, onSubmit }:
             />
             <FieldErrors id="err-cp" messages={errors.cp} />
           </div>
-        </div>
-
-        <div className="mb-3">
-          <label htmlFor="permiso" className={labelClass}>
-            Permiso*
-          </label>
-          <select
-            id="permiso"
-            value={data.permiso}
-            onChange={(e) => onChange({ permiso: e.target.value })}
-            className={inputClass}
-            {...aria("permiso")}
-          >
-            <option value="">Selecciona tu permiso</option>
-            {PERMISOS_ES.map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-          <FieldErrors id="err-permiso" messages={errors.permiso} />
         </div>
 
         <div>
