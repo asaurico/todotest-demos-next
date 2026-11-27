@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: PLANNED (M1-D, WORKER PLAN, 2026-11-27). Not approved for implementation. Code changes are allowed only after the M3 approval relayed by `orchestrator`.
+Status: ALIGNED (M2, WORKER PLAN ALIGNMENT, 2026-11-27: permiso 422 messages frozen from M1-B; see `/home/asauric/workspace/projects/todotest-orchestrator/docs/features/email-signup-permiso-step2/status.md`). Not approved for implementation. Code changes are allowed only after the M3 approval relayed by `orchestrator`.
 Tasks: D1 (Tasks 1–4), D2 (Task 5).
 Branch: `feature/email-signup-permiso-step2` (from `feature/cl-us-email-signup` @ 7d5020f).
 
@@ -79,7 +79,7 @@ Branch: `feature/email-signup-permiso-step2` (from `feature/cl-us-email-signup` 
   - cl validate sends `site, email`
   - fl validate sends `site, email, tel` (unchanged)
 - Register sends `permiso` for all three sites.
-- Mock permiso 422 messages are placeholders until frozen in M2: "El campo permiso es obligatorio." and "El permiso seleccionado no es válido.".
+- Permiso 422 messages (frozen at M2, `POST /register/email`, `errors.permiso.0`, all sites): missing / null / `""` → "El permiso es necesario."; unknown code or a code from another site → "Permiso desconocido.". `/register/email/validate` never returns a permiso error and ignores a stray `permiso`. Lowercase codes are accepted (stored uppercase); the UI sends uppercase.
 - playwright-cli evidence stays outside the repo, in the session scratchpad. Echoed code output is discarded.
 - Do not edit the managed block of `AGENTS.md`.
 
@@ -235,13 +235,13 @@ git commit -m "feat(signup): permiso en el paso 2 para es, cl y fl"
   - cl: `email`
   - fl: unchanged
 - Add `permisoErrors(b)`, used only on the register path:
-  - blank → `["El campo permiso es obligatorio."]`
-  - not in the site list (case-insensitive) → `["El permiso seleccionado no es válido."]`
+  - missing / null / `""` (non-string or blank) → `["El permiso es necesario."]`
+  - not in the site list (case-insensitive) → `["Permiso desconocido."]`
   - Site lists: `PERMISOS_ES = ["B","A","AM","C","D","EB","EC","ADR","CAM","CAV","COM","COV","CON","REP"]`, `PERMISOS_CL = ["CHB","CHC"]`, `PERMISOS_FL = ["FLD"]`.
-  - Comment (Spanish) marks both messages as placeholders pending M2.
+  - Comment (Spanish) cites the M2 freeze. `validateErrors` never looks at `permiso`, so a stray `permiso` sent to validate is ignored.
 - Register order in `handle()`:
   1. `validateErrors`, then the `mock-taken` email override.
-  2. If no errors yet: the late triggers. `mock-late-permiso` now applies to every site (`errors.permiso = ["El permiso seleccionado no es válido."]`).
+  2. If no errors yet: the late triggers. `mock-late-permiso` now applies to every site (`errors.permiso = ["Permiso desconocido."]`).
   3. Merge `permisoErrors` without overwriting an existing `permiso` entry.
   4. Password/legon checks, as today.
   - Consequence: `mock-late-taken@` with an empty permiso returns `email` + `permiso` (needed for RF1/P7).
@@ -249,11 +249,11 @@ git commit -m "feat(signup): permiso en el paso 2 para es, cl y fl"
 - [ ] **Step 2: Curl expectations script.** Write `<scratchpad>/mock-checks.sh`, where `<scratchpad>` is this session's scratchpad. Use `curl -s -o /dev/null -w '%{http_code}'` plus a body dump for the 422 cases. Expected codes:
 - validate es, all ES step-1 fields valid, no `permiso` [204] (RF5)
 - validate cl `{site, email}` [204] (RF5)
-- validate fl unchanged valid [204]; validate cl `{site:"cl"}` [422 `email` only, no `permiso`]
+- validate fl unchanged valid [204]; validate cl `{site:"cl"}` [422 `email` only, no `permiso`]; validate cl `{site, email, permiso:"XX"}` [204, stray permiso ignored]
 - register es/cl/fl valid with permiso `B`/`chb`/`fld` [201]
-- register each site without permiso [422 with `permiso` key]
-- register fl with `permiso:"B"` [422 `permiso`]
-- register cl with `permiso:"FLD"` [422 `permiso`]
+- register each site without permiso, and with `permiso:""` [422, `errors.permiso[0]` === "El permiso es necesario."]
+- register fl with `permiso:"B"` [422, `errors.permiso[0]` === "Permiso desconocido."]
+- register cl with `permiso:"FLD"` [422, `errors.permiso[0]` === "Permiso desconocido."]
 - register `mock-late-permiso@` es/fl with valid data [422 `permiso` only]
 - register `mock-late-taken@` cl with empty permiso [422 `email` + `permiso`]
 - unknown site [422 `site` only], unchanged
@@ -291,7 +291,7 @@ git commit -m "feat(mock): permiso solo en el registro final para es, cl y fl"
 | P2 | Step 2 (all three): Permiso is the first field, above Contraseña; value `""` with "Selecciona tu permiso" selected; options exactly: ES the 14 labels in `PERMISOS_ES` order, CL "Clase B", "Clase C", FL "Clase E" only | D-AC2 |
 | P3 | "Continuar": validate `request-body` keys are exactly ES `site,nombre,email,fnace,cp,profesional`, CL `site,email`, FL `site,email,tel`; no `permiso` | D-AC3 |
 | P4 | Empty "Continuar" → 422 errors next to the step-1 fields, no permiso error anywhere, stays on step 1; valid step 1 → 204 → step 2 (all three) | D-AC3, RF5 |
-| P5 | Step 2 submitted untouched → `request-body.permiso === ""` → 422 shown under the dropdown (`#err-permiso`), plus the password/legon errors; stays on step 2; no generic alert (all three) | D-AC4, RF2, Review Focus 5 |
+| P5 | Step 2 submitted untouched → `request-body.permiso === ""` → 422 "El permiso es necesario." shown under the dropdown (`#err-permiso`), plus the password/legon errors; stays on step 2; no generic alert (all three) | D-AC4, RF2, Review Focus 5 |
 | P6 | `mock-late-permiso@` with a valid permiso (ES, FL) → 422 `permiso` only → stays on step 2, error under the dropdown, no generic alert | RF2 |
 | P7 | `mock-late-taken@` with permiso chosen → back to step 1 with the email error; fix the email, "Continuar" → step 2 with the chosen permiso still selected. Then `mock-late-taken@` with permiso untouched → step 1 email error; after "Continuar" the deferred permiso error shows under the dropdown (one country each for ES, CL, FL) | D-AC5, RF1 |
 | P8 | Choose permiso + passwords, step-2 back arrow → step 1 data intact → "Continuar" (one validate 204) → permiso, passwords and checkbox kept (all three) | D-AC5, RF3 |
@@ -315,7 +315,6 @@ git commit -m "feat(mock): permiso solo en el registro final para es, cl y fl"
 - [ ] **Step 6:** Report `TESTED` (D1) to `orchestrator`:
   - commits and command outputs
   - the results table and evidence paths
-  - the mock messages still placeholder or already frozen
   - a request for the human visual review of the P2 screenshots
 
 ### Task 5: Local integration against the backend (D2)
@@ -325,7 +324,7 @@ Starts only after `orchestrator` reports B1 `TESTED` and confirms the D2 precond
 **Preconditions**
 - Backend-laravel has restarted Horizon workers if code changed, and paused Horizon (`horizon:pause`).
 - Test addresses are only `mcs-test-<site>-<ts>@todotest.com`.
-- If M2 froze messages that differ from the placeholders, the mock was updated in a separate commit before D2.
+- In D2, P5 expects "El permiso es necesario." from the real backend, the same text as the mock.
 
 - [ ] **Step 1:** Set `.env.local` → `http://localhost:8000/api/v1`, rebuild and start. Run the read-only curl validate checks (no user created):
   - es without permiso → 204
@@ -356,7 +355,7 @@ Starts only after `orchestrator` reports B1 `TESTED` and confirms the D2 precond
 
 ## Risks
 
-- **Message mismatch:** mock permiso messages are placeholders. If M1-B's exact messages differ, the mock is updated before D2. The UI renders whatever the backend sends, so only the mock and evidence wording are affected.
+- **Message drift:** the mock hard-codes the M2-frozen permiso messages. If the backend changes them later, only the mock and evidence wording are affected; the UI renders backend text as-is.
 - **Florida option:** the single "Clase E" option is a visible extra click, accepted by the user (design §4). FLD codes in lowercase are not produced by the UI, so case-insensitivity is exercised only by curl.
 - **Routing coupling:** if a future change puts a step-1 field back into a register-only rule set, the `*_STEP1_FIELDS` equality test (Task 1) will flag it.
 - **Shared step-2 change:** the select is added for all three countries at once. A wrong list wiring would show another country's options. P2 checks every list explicitly.
@@ -370,9 +369,10 @@ No deviation proposed. The consumer side matches design §5.1/§5.2:
 - register with `permiso` for es/cl/fl
 - 422 `permiso` errors keyed `permiso`
 
-Open items for M2:
-- the exact permiso 422 messages from M1-B
-- confirmation that `fld` lowercase is accepted (the UI always sends `FLD`)
+Resolved at M2 (2026-11-27):
+- permiso 422 messages frozen: "El permiso es necesario." / "Permiso desconocido." (all sites, register only)
+- validate never returns a permiso error; a stray `permiso` is ignored
+- lowercase codes accepted by the backend (stored uppercase); the UI sends uppercase
 
 ## Estimated effort
 
