@@ -1,5 +1,6 @@
 // Servidor mock de los endpoints de registro por email para es, cl y fl
-// (contratos congelados: multi-country-signup §5.2, §5.3, §12.4; cl-us-email-signup §5, §13).
+// (contratos congelados: multi-country-signup §5.2, §5.3, §12.4; cl-us-email-signup §5, §13;
+// email-signup-permiso-step2 §5: el permiso solo se valida en el registro final).
 // Sin dependencias: solo node:http. Nunca registra cuerpos (datos personales).
 import { createServer } from "node:http";
 
@@ -39,19 +40,26 @@ function invalid(errors) {
 }
 
 const SITES = ["es", "cl", "fl"];
-const PERMISOS_CL = ["CHB", "CHC"];
+// Códigos de permiso válidos por sitio (es: sin X; fl: filas de pais 'us')
+const PERMISOS = {
+  es: ["B", "A", "AM", "C", "D", "EB", "EC", "ADR", "CAM", "CAV", "COM", "COV", "CON", "REP"],
+  cl: ["CHB", "CHC"],
+  fl: ["FLD"],
+};
+
+// Mensajes 422 de permiso congelados en M2 (email-signup-permiso-step2)
+const PERMISO_REQUIRED = "El permiso es necesario.";
+const PERMISO_UNKNOWN = "Permiso desconocido.";
 
 function isBlank(value) {
   return typeof value !== "string" || value.trim() === "";
 }
 
-// Comprobaciones del paso 1 por sitio (solo simulan al backend)
-function step1Errors(b) {
+// Comprobaciones del paso 1 por sitio (solo simulan al backend); nunca miran el permiso
+function validateErrors(b) {
   const errors = {};
   if (b.site === "cl") {
     if (isBlank(b.email)) errors.email = ["El campo email es obligatorio."];
-    if (isBlank(b.permiso)) errors.permiso = ["El campo permiso es obligatorio."];
-    else if (!PERMISOS_CL.includes(b.permiso.toUpperCase())) errors.permiso = ["El permiso seleccionado no es válido."];
     return errors;
   }
   if (b.site === "fl") {
@@ -60,11 +68,18 @@ function step1Errors(b) {
     else if (!b.tel.startsWith("+")) errors.tel = ["El teléfono no es válido."];
     return errors;
   }
-  for (const field of ["nombre", "email", "fnace", "cp", "permiso"]) {
+  for (const field of ["nombre", "email", "fnace", "cp"]) {
     if (isBlank(b[field])) errors[field] = [`El campo ${field} es obligatorio.`];
   }
   if (typeof b.profesional !== "boolean") errors.profesional = ["El campo profesional debe ser verdadero o falso."];
   return errors;
+}
+
+// Permiso del registro final (todos los sitios): obligatorio y de la lista del sitio, sin distinguir mayúsculas
+function permisoErrors(b) {
+  if (isBlank(b.permiso)) return [PERMISO_REQUIRED];
+  if (!PERMISOS[b.site].includes(b.permiso.toUpperCase())) return [PERMISO_UNKNOWN];
+  return null;
 }
 
 function localPart(email) {
@@ -79,7 +94,7 @@ function handle(path, b) {
   const who = localPart(b.email);
   if (who === "mock-429") return [429, { message: "Too Many Attempts." }];
   if (who === "mock-500") return [500, { code: "REG-001", message: "Error interno" }];
-  const errors = step1Errors(b);
+  const errors = validateErrors(b);
   if (who === "mock-taken") errors.email = ["El email ya está registrado."];
 
   if (path === VALIDATE_PATH) {
@@ -89,10 +104,14 @@ function handle(path, b) {
   // Registro final (pubon, nombre y cesion se ignoran en cl/fl)
   if (Object.keys(errors).length === 0) {
     if (who === "mock-late-taken") errors.email = ["El email ya está registrado."];
-    if (who === "mock-late-permiso" && b.site === "cl") errors.permiso = ["El permiso seleccionado no es válido."];
+    if (who === "mock-late-permiso") errors.permiso = [PERMISO_UNKNOWN];
     if (who === "mock-late-tel" && b.site === "fl") errors.tel = ["El teléfono no es válido."];
     if (who === "mock-late-429") return [429, { message: "Too Many Attempts." }];
     if (who === "mock-late-500") return [500, { code: "REG-001", message: "Error interno" }];
+  }
+  if (!errors.permiso) {
+    const permiso = permisoErrors(b);
+    if (permiso) errors.permiso = permiso;
   }
   if (typeof b.password !== "string" || b.password === "") {
     errors.password = ["El campo password es obligatorio."];
