@@ -50,18 +50,14 @@ Nunca uses una URL de producción o de test. La variable se incrusta en el build
 
 ### Servidor mock
 
-`npm run mock:api` arranca un mock sin dependencias de `POST /register/email/validate` y `POST /register/email` (puerto `MOCK_API_PORT`, por defecto 8001), con CORS `*` y límites de 20/min (validate) y 20/min (register) por IP. Reglas por `site` en el paso 1 (validate y registro): `es` (nombre, email, fnace, cp, profesional), `cl` (email), `fl` (email, tel con `+`). El permiso solo se comprueba en el registro final, sin distinguir mayúsculas: `es` (lista ES, sin `X`), `cl` (`CHB`/`CHC`), `fl` (`FLD`); vacío → "El permiso es necesario.", desconocido → "Permiso desconocido."; validate ignora el permiso. `site` desconocido → 422 solo en `site` ("Site desconocido."). Campos vacíos → 422 por campo; datos completos → 204 / 201.
+`npm run mock:api` arranca un mock sin dependencias de `POST /register/email`, la única validación de los datos (puerto `MOCK_API_PORT`, por defecto 8001), con CORS `*` y un límite de 20/min por IP. `POST /register/email/validate` ya no existe (404). Reglas por `site`: `es` (nombre, email, fnace, cp, profesional), `cl` (email), `fl` (email, tel con `+`). El permiso se comprueba sin distinguir mayúsculas: `es` (lista ES, sin `X`), `cl` (`CHB`/`CHC`), `fl` (`FLD`); vacío → "El permiso es necesario.", desconocido → "Permiso desconocido.". `site` desconocido → 422 solo en `site` ("Site desconocido."). Campos vacíos → 422 por campo; datos completos → 201.
 
-| Email (parte local) | validate | register |
-|---|---|---|
-| `mock-429@…` | 429 | 429 |
-| `mock-500@…` | 500 `REG-001` | 500 `REG-001` |
-| `mock-taken@…` | 422 `email` | 422 `email` |
-| `mock-late-taken@…` | 204 | 422 `email` |
-| `mock-late-429@…` | 204 | 429 |
-| `mock-late-500@…` | 204 | 500 `REG-001` |
-| `mock-late-permiso@…` (es, cl, fl) | 204 | 422 `permiso` |
-| `mock-late-tel@…` (fl) | 204 | 422 `tel` |
+| Email (parte local) | register |
+|---|---|
+| `mock-429@…` | 429 |
+| `mock-500@…` | 500 `REG-001` |
+| `mock-taken@…` | 422 `email` |
+| `mock-permiso@…` (es, cl, fl) | 422 `permiso` ("Permiso desconocido.") |
 
 ### Tests
 
