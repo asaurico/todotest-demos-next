@@ -5,10 +5,9 @@ import {
   EMPTY_SIGNUP_DATA,
   STEP1_FIELDS,
   buildRegisterPayload,
-  buildValidatePayload,
   type EsSignupData,
 } from "@/lib/signup/es-contract";
-import { postRegister, postValidate } from "@/lib/signup/api";
+import { postRegister } from "@/lib/signup/api";
 import { PERMISOS_ES } from "@/lib/signup/permisos-es";
 import Step1Form from "./Step1Form";
 import TwoStepSignup from "./TwoStepSignup";
@@ -34,7 +33,6 @@ export default function EsEmailSignup() {
       initialData={EMPTY_SIGNUP_DATA}
       step1Fields={STEP1_FIELDS}
       renderedFields={RENDERED_FIELDS}
-      validate={(d) => postValidate(buildValidatePayload(d))}
       register={(d) => postRegister(buildRegisterPayload(d))}
       renderStep1={(props) => <Step1Form {...props} />}
       consent={CONSENT_ES}

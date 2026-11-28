@@ -11,21 +11,25 @@ test("EMPTY_SIGNUP_DATA sin permiso preseleccionado", () => {
   assert.equal(c.EMPTY_SIGNUP_DATA.permiso, "");
 });
 
-test("buildValidatePayload envía todos los campos del paso 1 aunque estén vacíos", () => {
-  assert.deepEqual(c.buildValidatePayload(c.EMPTY_SIGNUP_DATA), {
+test("es-contract ya no exporta buildValidatePayload", () => {
+  assert.equal("buildValidatePayload" in c, false);
+});
+
+test("buildRegisterPayload con datos vacíos envía todas las claves del registro", () => {
+  assert.deepEqual(c.buildRegisterPayload(c.EMPTY_SIGNUP_DATA), {
     site: "es",
+    platform: "web",
     nombre: "",
     email: "",
     fnace: "",
     cp: "",
+    permiso: "",
     profesional: false,
+    password: "",
+    password_confirmation: "",
+    legon: false,
+    pubon: false,
   });
-});
-
-test("buildValidatePayload no envía permiso y sus claves son site + STEP1_FIELDS", () => {
-  const payload = c.buildValidatePayload({ ...c.EMPTY_SIGNUP_DATA, permiso: "B" });
-  assert.equal("permiso" in payload, false);
-  assert.deepEqual(Object.keys(payload).sort(), ["site", ...c.STEP1_FIELDS].sort());
 });
 
 test("buildRegisterPayload incluye site, permiso, platform, contraseñas y opt-ins; sin cesion", () => {

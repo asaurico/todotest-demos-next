@@ -33,7 +33,6 @@ type TwoStepSignupProps<D extends BaseStep2Data> = {
   step1Fields: readonly string[];
   // Campos con representación visual; el resto va a la alerta genérica
   renderedFields: readonly string[];
-  validate: (data: D) => Promise<ApiOutcome>;
   register: (data: D) => Promise<ApiOutcome>;
   renderStep1: (props: StepRenderProps<D>) => ReactNode;
   consent: ConsentTexts;
@@ -48,7 +47,6 @@ export default function TwoStepSignup<D extends BaseStep2Data>({
   initialData,
   step1Fields,
   renderedFields,
-  validate,
   register,
   renderStep1,
   consent,
@@ -80,17 +78,14 @@ export default function TwoStepSignup<D extends BaseStep2Data>({
     }
   }
 
-  const submitStep1 = () =>
-    run(
-      () => validate(data),
-      () => {
-        // Al volver al paso 2 se muestran los errores aplazados del registro final
-        setErrors(deferredErrors);
-        setDeferredErrors({});
-        setStep(2);
-      },
-      (e) => setErrors(e),
-    );
+  // "Continuar" no llama a la API: el registro final es la única validación.
+  // Al pasar al paso 2 se muestran los errores aplazados del registro final.
+  const submitStep1 = () => {
+    setGenericError(false);
+    setErrors(deferredErrors);
+    setDeferredErrors({});
+    setStep(2);
+  };
 
   const submitStep2 = () => {
     // Un nuevo envío descarta los errores aplazados

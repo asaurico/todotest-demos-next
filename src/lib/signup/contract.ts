@@ -1,5 +1,5 @@
 // Núcleo del contrato de registro por email compartido por todos los países
-// (consumidor de /register/email/validate y /register/email).
+// (consumidor de /register/email, la única validación).
 // Módulo puro y sin imports: se testea con `node --test` (eliminación nativa de tipos).
 
 export type FieldErrorMap = Record<string, string[]>;
@@ -37,7 +37,7 @@ function parseErrors(body: unknown): FieldErrorMap | null {
 
 // Traduce estado + cuerpo en un resultado; el token de un 201 se descarta
 export function interpretResponse(status: number, body: unknown): ApiOutcome {
-  if (status === 201 || status === 204) return { kind: "ok" };
+  if (status === 201) return { kind: "ok" };
   if (status === 422) {
     const errors = parseErrors(body);
     return errors ? { kind: "fields", errors } : { kind: "generic" };

@@ -5,10 +5,9 @@ import {
   EMPTY_FL_SIGNUP_DATA,
   FL_STEP1_FIELDS,
   buildFlRegisterPayload,
-  buildFlValidatePayload,
   type FlSignupData,
 } from "@/lib/signup/fl-contract";
-import { postRegister, postValidate } from "@/lib/signup/api";
+import { postRegister } from "@/lib/signup/api";
 import { PERMISOS_FL } from "@/lib/signup/permisos-fl";
 import FlStep1Form from "./FlStep1Form";
 import TwoStepSignup from "./TwoStepSignup";
@@ -23,7 +22,6 @@ export default function FlEmailSignup() {
       initialData={EMPTY_FL_SIGNUP_DATA}
       step1Fields={FL_STEP1_FIELDS}
       renderedFields={RENDERED_FIELDS}
-      validate={(d) => postValidate(buildFlValidatePayload(d))}
       register={(d) => postRegister(buildFlRegisterPayload(d))}
       renderStep1={(props) => <FlStep1Form {...props} />}
       consent={CONSENT_FL}

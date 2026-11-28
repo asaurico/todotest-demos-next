@@ -1,4 +1,4 @@
-// Contrato del registro ES por email: tipos, campos del paso 1 y payloads de España.
+// Contrato del registro ES por email: tipos, campos del paso 1 y payload del registro de España.
 // Módulo puro: solo importa tipos (se borran al eliminar tipos en `node --test`).
 import type { BaseStep2Data } from "./contract";
 
@@ -14,7 +14,7 @@ export type Step2Data = BaseStep2Data & { pubon: boolean };
 
 export type EsSignupData = Step1Data & Step2Data;
 
-// Campos que se muestran y se validan en el paso 1 (el permiso va en el paso 2)
+// Campos que se muestran en el paso 1: un 422 del registro en alguno de ellos vuelve al paso 1
 export const STEP1_FIELDS: readonly string[] = ["nombre", "email", "fnace", "cp", "profesional"];
 
 export const EMPTY_SIGNUP_DATA: EsSignupData = {
@@ -30,8 +30,8 @@ export const EMPTY_SIGNUP_DATA: EsSignupData = {
   pubon: false,
 };
 
-// Payload del paso 1: siempre se envían todos los campos del paso 1, sin validar valores
-export function buildValidatePayload(d: Step1Data): Record<string, unknown> {
+// Payload del registro (única validación): siempre se envían todos los campos, sin validar valores (nunca `cesion`)
+export function buildRegisterPayload(d: EsSignupData): Record<string, unknown> {
   return {
     site: "es",
     nombre: d.nombre,
@@ -39,13 +39,6 @@ export function buildValidatePayload(d: Step1Data): Record<string, unknown> {
     fnace: d.fnace,
     cp: d.cp,
     profesional: d.profesional,
-  };
-}
-
-// Payload final: incluye permiso, plataforma, contraseñas y consentimientos (nunca `cesion`)
-export function buildRegisterPayload(d: EsSignupData): Record<string, unknown> {
-  return {
-    ...buildValidatePayload(d),
     permiso: d.permiso,
     platform: "web",
     password: d.password,

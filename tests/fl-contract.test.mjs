@@ -8,14 +8,8 @@ test("FL_STEP1_FIELDS contiene email y tel", () => {
   assert.deepEqual([...c.FL_STEP1_FIELDS], ["email", "tel"]);
 });
 
-test("buildFlValidatePayload envía site fl y los campos vacíos", () => {
-  assert.deepEqual(c.buildFlValidatePayload(c.EMPTY_FL_SIGNUP_DATA), { site: "fl", email: "", tel: "" });
-});
-
-test("buildFlValidatePayload no envía permiso y sus claves son site + FL_STEP1_FIELDS", () => {
-  const payload = c.buildFlValidatePayload({ ...c.EMPTY_FL_SIGNUP_DATA, permiso: "FLD" });
-  assert.deepEqual(payload, { site: "fl", email: "", tel: "" });
-  assert.deepEqual(Object.keys(payload).sort(), ["site", ...c.FL_STEP1_FIELDS].sort());
+test("fl-contract ya no exporta buildFlValidatePayload", () => {
+  assert.equal("buildFlValidatePayload" in c, false);
 });
 
 test("buildFlRegisterPayload envía exactamente los 8 campos", () => {
@@ -38,7 +32,6 @@ test("buildFlRegisterPayload sin pubon, nombre ni cesion", () => {
 });
 
 test("tel se envía tal cual", () => {
-  assert.equal(c.buildFlValidatePayload({ ...c.EMPTY_FL_SIGNUP_DATA, tel: " 305 555 0123" }).tel, " 305 555 0123");
   assert.equal(c.buildFlRegisterPayload({ ...c.EMPTY_FL_SIGNUP_DATA, tel: " 305 555 0123" }).tel, " 305 555 0123");
 });
 

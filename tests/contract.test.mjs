@@ -8,9 +8,9 @@ const ES_FIELDS = ["nombre", "email", "fnace", "cp", "profesional"];
 const CL_FIELDS = ["email"];
 const FL_FIELDS = ["email", "tel"];
 
-test("interpretResponse: 204 y 201 son ok (sin token)", () => {
-  assert.deepEqual(c.interpretResponse(204, null), { kind: "ok" });
+test("interpretResponse: 201 es ok (sin token) y 204 ya no", () => {
   assert.deepEqual(c.interpretResponse(201, { token: "t" }), { kind: "ok" });
+  assert.deepEqual(c.interpretResponse(204, null), { kind: "generic" });
 });
 
 test("interpretResponse: 422 con errors devuelve los errores por campo", () => {
@@ -80,13 +80,13 @@ function recordingFetch(response) {
 }
 
 test("postJson construye la petición correctamente (barra final tolerada)", async () => {
-  const stub = recordingFetch(new Response(null, { status: 204 }));
+  const stub = recordingFetch(new Response(null, { status: 201 }));
   const payload = { site: "es", nombre: "" };
-  const out = await c.postJson("http://h/api/v1/", "/register/email/validate", payload, stub.fn);
+  const out = await c.postJson("http://h/api/v1/", "/register/email", payload, stub.fn);
   assert.deepEqual(out, { kind: "ok" });
   assert.equal(stub.calls.length, 1);
   const { url, init } = stub.calls[0];
-  assert.equal(url, "http://h/api/v1/register/email/validate");
+  assert.equal(url, "http://h/api/v1/register/email");
   assert.equal(init.method, "POST");
   assert.equal(init.credentials, "omit");
   assert.equal(init.headers["Content-Type"], "application/json");
@@ -103,7 +103,7 @@ test("postJson: error de red es genérico", async () => {
 
 test("postJson: sin baseUrl es genérico y no llama a fetch", async () => {
   for (const base of [undefined, ""]) {
-    const stub = recordingFetch(new Response(null, { status: 204 }));
+    const stub = recordingFetch(new Response(null, { status: 201 }));
     assert.deepEqual(await c.postJson(base, "/register/email", {}, stub.fn), { kind: "generic" });
     assert.equal(stub.calls.length, 0);
   }
