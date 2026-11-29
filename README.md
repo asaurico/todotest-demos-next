@@ -86,3 +86,5 @@ Modo con estado (un JWT real de Google, decodificado **sin verificar**): `sub` v
 ### Tests
 
 `npm test` ejecuta los tests unitarios del contrato (`tests/*.test.mjs`) con el runner nativo de Node (requiere Node ≥ 22.18).
+
+`npm run test:e2e` ejecuta los tests end-to-end (`e2e/*.spec.ts`, Playwright + Chromium): arranca el mock en el puerto 8011 (`MOCK_RATE_LIMIT=10000`) y un build de producción en el puerto 3100 con `NEXT_PUBLIC_API_BASE_URL=http://localhost:8011/api/v1` y un client ID de Google ficticio. Google Identity Services se sustituye por un stub (`e2e/gis-stub.js`) que solo existe en los tests. Los puertos 3100 y 8011 deben estar libres. El build e2e sobrescribe `.next`: vuelve a ejecutar `npm run build` antes de un `npm run start` manual.
