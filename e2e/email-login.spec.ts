@@ -394,3 +394,31 @@ test.describe("L16 C-AC8: tiempo agotado a los 10 s (reloj simulado)", () => {
     await expect(page.getByRole("button", { name: "Enviar enlace" })).toBeEnabled();
   });
 });
+
+test("L17 paridad §6.4: con una petición en curso no se puede editar el email ni volver a enviar", async ({ page }) => {
+  // Un 403 tardío siempre corresponde al email visible: el campo está desactivado mientras /login espera
+  await page.route("**/login", async (route) => {
+    await new Promise((r) => setTimeout(r, 800));
+    await route.continue();
+  });
+  await page.goto("/es/iniciar-sesion");
+  await page.locator("#email").fill("mock-unverified@example.com");
+  await page.locator("#password").fill(PW);
+  await page.getByRole("button", { name: "Iniciar sesión" }).click();
+  await expect(page.locator("#email")).toBeDisabled();
+  await expect(page.locator("#email")).toHaveValue("mock-unverified@example.com");
+  await expect(panel(page)).toContainText(UNVERIFIED);
+  await expect(page.locator("#email")).toHaveValue("mock-unverified@example.com");
+
+  // Con un reenvío en curso no se puede iniciar otro login (ni editar el email), así que
+  // ninguna respuesta tardía del reenvío puede caer sobre el panel de un token más nuevo
+  await page.route("**/users/me/email-verification", async (route) => {
+    await new Promise((r) => setTimeout(r, 800));
+    await route.continue();
+  });
+  await resendButton(page).click();
+  await expect(page.getByRole("button", { name: "Iniciar sesión" })).toBeDisabled();
+  await expect(page.locator("#email")).toBeDisabled();
+  await expect(resendButton(page)).toBeDisabled();
+  await expect(panel(page)).toContainText(RESEND_SENT);
+});
