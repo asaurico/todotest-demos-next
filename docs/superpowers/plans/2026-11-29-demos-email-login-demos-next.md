@@ -10,7 +10,9 @@ Names from 9aca2fd are frozen (status.md M2-1..M2-3). Amendment 1 only adds:
 - the mock forgot-password route
 - C-AC7 and C-AC8.
 
-The only change to a frozen name is that `LOGIN_TEXTS.forgotHelp` is dropped, because spec §6.5 replaces the help text. The orchestrator must confirm this.
+The only change to a frozen name is that `LOGIN_TEXTS.forgotHelp` is dropped, because spec §6.5 replaces the help text (confirmed in M2-10).
+
+All Amendment 1 names are FROZEN (M2-10). The mock 422 texts of the new routes match the real backend (M2-11).
 
 **Goal:** The "Iniciar sesión con e-mail" button on `/es`, `/cl`, `/fl` opens `/{site}/iniciar-sesion`. That screen:
 - signs a user in with `POST /login` and shows "Sesión iniciada" in place
@@ -205,24 +207,31 @@ Routes:
 
 All three POST routes are rate-limited with `MOCK_RATE_LIMIT` (default 20/min per IP and path).
 
-Forgot-password rules (A1, spec §6.7/§6.8), in order:
-1. `site` not a string or not in `es|cl|fl` → 422 with only `{site: ["Site desconocido."]}`, the same site-first rule as `/register/email`.
-2. 422 on the email:
-   - not a string or blank → `email: ["El campo email es obligatorio."]`
-   - no `@` → `email: ["El campo email debe ser una dirección de correo válida."]` (the login texts)
+422 shape for the new routes (M2-11: same texts as the real backend, so mock and integration show the same thing):
+- `{message, errors}`, where `errors` maps each field to a one-message array.
+- `message` is the first error's text. When there are two errors, ` (y 1 error más)` is appended (e.g. `"El email es necesario. (y 1 error más)"`).
+- Field order in `errors` and for "first": `email`, then `site` (forgot-password), or `email`, then `password` (login).
+- The existing routes keep their current 422 shape.
+
+Forgot-password rules (A1, spec §6.7/§6.8; M2-11 texts from backend M1-B), in order:
+1. 422 when either field is invalid. Both fields are validated together, as the backend does (not site-first). Texts:
+   - email not a string or blank → `email: ["El email es necesario."]`
+   - email with no `@` → `email: ["El email debe ser una dirección válida."]`
+   - `site` missing (absent, `null` or `""`) → `site: ["El campo site es requerido."]`
+   - `site` present but not in `es|cl|fl` (or not a string) → `site: ["Site desconocido."]`
    - never an "unknown account" message.
-3. Fixed scenario by local part (trimmed, lowercased, any domain):
+2. Fixed scenario by local part (trimmed, lowercased, any domain):
    - `mock-forgot-429` → 429 `{message: "Too Many Attempts."}`
    - `mock-forgot-500` → 500 `{message: "Error interno"}`
-4. Otherwise → 204 with an empty body, for any well-formed email, existing or not. There is no state change and nothing about the account is looked up or revealed.
+3. Otherwise → 204 with an empty body, for any well-formed email, existing or not. There is no state change and nothing about the account is looked up or revealed.
 
 The log counts each request like any other route. No bodies are logged.
 
 Login rules, in order:
-1. 422 for field errors, reported together:
-   - email not a string or blank → `email: ["El campo email es obligatorio."]`
-   - email with no `@` → `email: ["El campo email debe ser una dirección de correo válida."]`
-   - password not a string or `""` → `password: ["El campo password es obligatorio."]`
+1. 422 for field errors, reported together (M2-11 texts from backend RS1, exact, including punctuation):
+   - email not a string or blank → `email: ["El email es obligatorio"]` (no final period)
+   - email with no `@` → `email: ["El formato del email no es correcto"]` (no final period)
+   - password not a string or `""` → `password: ["El campo contraseña es obligatorio. "]` (trailing space after the period, as the backend sends it)
 2. Fixed scenario by the local part of the email, compared lowercased after trimming (any domain).
 3. Stateful account from `accounts`, keyed by the trimmed, lowercased email.
 4. Otherwise 401.
@@ -408,7 +417,10 @@ Request log:
 - [ ] **Step 1: Write the failing API tests** in `e2e/email-login-mock.spec.ts`. `API = "http://localhost:8011/api/v1"`, `LOG = "http://localhost:8011/__mock/requests"`. Each test uses fresh tokens.
   - `login verificado → 200 y la sesión sirve para /logout`: `mock-login@example.com`/`mock-password1` → 200, `id === 9201`, token string; `/logout` with Bearer → 204.
   - `login: contraseña incorrecta y email desconocido → 401 código 10`: both bodies deepEqual `{code: 10, message: "Credenciales incorrectas"}`.
-  - `login 422 juntos`: `{}` → 422 with `errors.email` and `errors.password`; `{email: "sin-arroba", password: "x"}` → `errors.email` `["El campo email debe ser una dirección de correo válida."]`.
+  - `login 422 juntos con los textos del backend`:
+    - `{}` → 422 deepEqual `{message: "El email es obligatorio (y 1 error más)", errors: {email: ["El email es obligatorio"], password: ["El campo contraseña es obligatorio. "]}}`
+    - `{email: "sin-arroba", password: "x"}` → deepEqual `{message: "El formato del email no es correcto", errors: {email: ["El formato del email no es correcto"]}}`
+    - `{email: "a@b.c", password: ""}` → `errors` deepEqual `{password: ["El campo contraseña es obligatorio. "]}`, with the trailing space.
   - `login con email con espacios y mayúsculas encuentra la cuenta`: `" MOCK-LOGIN@Example.com "` → 200.
   - `login 429 y 500`: `mock-login-429@…` → 429 `{message: "Too Many Attempts."}`; `mock-login-500@…` → 500.
   - `no verificado: 403 sin id; el token solo sirve para el reenvío`: `mock-unverified@…` → 403 with keys exactly `["code", "message", "token"]` (sorted), code 11. Resend with that Bearer and `{site: "es"}` → 204 with an empty body. `/logout` with it → 403 code 11.
@@ -420,10 +432,12 @@ Request log:
   - (A1) `forgot-password: 204 vacío para email existente y desconocido`:
     - `{email: "mock-login@example.com", site: "es"}` and `{email: "nadie-<Date.now()>@example.com", site: "es"}` → both 204, both bodies `""`
     - same for a stateful registered account.
-  - (A1) `forgot-password: 422 site primero y luego email`:
-    - `{email: "x@y.z", site: "xx"}` → errors exactly `{site: ["Site desconocido."]}`
-    - `{site: "cl"}` → `errors.email` `["El campo email es obligatorio."]`
-    - `{email: "sin-arroba", site: "cl"}` → `["El campo email debe ser una dirección de correo válida."]`
+  - (A1, M2-11) `forgot-password: 422 con los textos del backend, ambos campos a la vez`:
+    - `{email: "x@y.z", site: "xx"}` → deepEqual `{message: "Site desconocido.", errors: {site: ["Site desconocido."]}}`
+    - `{email: "x@y.z"}` → `errors` deepEqual `{site: ["El campo site es requerido."]}`
+    - `{site: "cl"}` → deepEqual `{message: "El email es necesario.", errors: {email: ["El email es necesario."]}}`
+    - `{email: "sin-arroba", site: "cl"}` → `errors.email` `["El email debe ser una dirección válida."]`
+    - `{}` → deepEqual `{message: "El email es necesario. (y 1 error más)", errors: {email: ["El email es necesario."], site: ["El campo site es requerido."]}}`
     - none of the bodies contains "No existe".
   - (A1) `forgot-password: 429 y 500 por escenario`: `mock-forgot-429@…` → 429 `{message: "Too Many Attempts."}`; `mock-forgot-500@…` → 500.
   - (A1) `forgot-password queda en el registro`: the count for `?path=/api/v1/forgot-password` rises by exactly 1 per request, and the log never contains the email.
@@ -621,8 +635,8 @@ About 2–2.5 days: Task 1 0.35 d, Task 2 0.35 d, Task 3 0.6 d, Task 4 0.75–1 
 - **Session token on the resend route:** the mock answers 400 code 12 (a best guess of Laravel behaviour for a verified user). It is not exercised by the clients.
 - **Timeout argument order (A1):** `postJsonWith(..., interpret, headers?, timeoutMs?)` means `postLogin` and `postForgotPassword` pass `undefined` for `headers`. This is accepted to keep the frozen `headers` position.
 - **Fake clock in e2e (A1):** `page.clock` may not drive the abort timer as expected in every Chromium build. The fallback is a real-time variant (about 30 s extra), reported if used.
-- **Dropped `forgotHelp` (A1):** this is a change to a frozen export. If the orchestrator prefers no frozen change, keep it exported and unused; the tests then assert it as before.
-- **Mock vs backend 422 texts for forgot-password:** the mock texts are mock-only. The client shows whatever text the backend sends.
+- **Dropped `forgotHelp` (A1):** confirmed by the orchestrator (M2-10).
+- **Mock vs backend 422 texts (M2-11):** the mock copies the backend texts for `/login` (RS1) and `/forgot-password` (M1-B), including the trailing space in "El campo contraseña es obligatorio. ". If the backend wording changes, the mock and its tests must follow (via the orchestrator). The client shows whatever text it receives.
 - **e2e duration:** two new specs add to the build-once run. The specs stay serial (`workers: 1`).
 
 ## Rollback
@@ -631,4 +645,4 @@ All changes are additive on `feature/demos-email-login`. Revert the D1 commits o
 
 ## Open points for M2
 
-- None blocking. Names, keys, texts and the log mechanism above are proposed for freezing. The mock 422 email texts are mock-only (Laravel's localized texts may differ; the clients show whatever the backend sends).
+- None. All names, keys, texts, the log mechanism and the timeout mechanism are frozen (M2-1..M2-3, M2-10). The mock 422 texts follow the backend (M2-11).
