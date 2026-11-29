@@ -1,5 +1,5 @@
 // Núcleo del contrato de registro por email compartido por todos los países
-// (consumidor de /register/email, la única validación) y de las tres llamadas de Google (google-signin).
+// (consumidor de /register/email, la única validación) de las tres llamadas de Google (google-signin) y del inicio de sesión por email con recuperación (demos-email-login).
 // Módulo puro y sin imports: se testea con `node --test` (eliminación nativa de tipos).
 
 export type FieldErrorMap = Record<string, string[]>;
@@ -65,23 +65,31 @@ export function postJson(
   return postJsonWith(baseUrl, path, payload, fetchImpl, interpretResponse);
 }
 
-// POST JSON genérico: `interpret` traduce estado + cuerpo; red caída o sin baseUrl → genérico
+// POST JSON genérico: `interpret` traduce estado + cuerpo; red caída o sin baseUrl → genérico.
+// `headers` se añaden tras las cabeceras base; con `timeoutMs` la petición (y la lectura del cuerpo)
+// se aborta pasado ese tiempo y el resultado es genérico. Sin `timeoutMs` no se pasa ninguna señal.
 export async function postJsonWith<T>(
   baseUrl: string | undefined,
   path: string,
   payload: Record<string, unknown>,
   fetchImpl: FetchLike,
   interpret: (status: number, body: unknown) => T,
+  headers?: Record<string, string>,
+  timeoutMs?: number,
 ): Promise<T | { kind: "generic" }> {
   if (!baseUrl) return { kind: "generic" };
   const url = baseUrl.replace(/\/+$/, "") + path;
+  const controller = timeoutMs === undefined ? null : new AbortController();
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
   try {
-    const res = await fetchImpl(url, {
+    const init: RequestInit = {
       method: "POST",
       credentials: "omit",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: { "Content-Type": "application/json", Accept: "application/json", ...headers },
       body: JSON.stringify(payload),
-    });
+    };
+    if (controller) init.signal = controller.signal;
+    const res = await fetchImpl(url, init);
     const text = await res.text();
     let body: unknown = null;
     try {
@@ -92,6 +100,8 @@ export async function postJsonWith<T>(
     return interpret(res.status, body);
   } catch {
     return { kind: "generic" };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -270,4 +280,87 @@ export async function postLogout(
   } finally {
     clearTimeout(timer);
   }
+}
+
+// --- Inicio de sesión por email (demos-email-login): /login, reenvío de verificación y recuperación ---
+
+export const LOGIN_PATH = "/login";
+export const EMAIL_VERIFICATION_PATH = "/users/me/email-verification";
+export const FORGOT_PASSWORD_PATH = "/forgot-password";
+
+// Espera máxima de /login, del reenvío y de /forgot-password; agotada → resultado genérico
+export const LOGIN_TIMEOUT_MS = 10000;
+
+// Cuerpo de /login: solo email y contraseña, tal cual se escribieron (el backend es el único validador)
+export function buildLoginPayload(email: string, password: string): Record<string, unknown> {
+  return { email, password };
+}
+
+// Cuerpo del reenvío del correo de verificación (el token limitado viaja en Authorization)
+export function buildEmailVerificationPayload(site: "es" | "cl" | "fl"): Record<string, unknown> {
+  return { site };
+}
+
+export function buildForgotPasswordPayload(email: string, site: "es" | "cl" | "fl"): Record<string, unknown> {
+  return { email, site };
+}
+
+export type LoginOutcome =
+  | { kind: "session"; session: SocialSession }
+  | { kind: "wrongCredentials"; message: string | null }
+  | { kind: "unverified"; token: string; message: string | null }
+  | { kind: "fields"; errors: FieldErrorMap }
+  | { kind: "throttled" }
+  | { kind: "generic" };
+
+export type EmailVerificationOutcome =
+  | { kind: "sent" }
+  | { kind: "alreadyVerified" }
+  | { kind: "expired" }
+  | { kind: "throttled" }
+  | { kind: "generic" };
+
+export type ForgotPasswordOutcome =
+  | { kind: "sent" }
+  | { kind: "fields"; errors: FieldErrorMap }
+  | { kind: "throttled" }
+  | { kind: "generic" };
+
+function fieldsOrGeneric(body: unknown): { kind: "fields"; errors: FieldErrorMap } | { kind: "generic" } {
+  const errors = parseErrors(body);
+  return errors ? { kind: "fields", errors } : { kind: "generic" };
+}
+
+// 200 sesión; 401 credenciales (mismo caso para email desconocido); 403 código 11 con token limitado → no verificado
+export function interpretLogin(status: number, body: unknown): LoginOutcome {
+  if (status === 200) {
+    const session = sessionOf(body);
+    return session ? { kind: "session", session } : { kind: "generic" };
+  }
+  if (status === 401) return { kind: "wrongCredentials", message: messageOf(body) };
+  if (status === 403) {
+    return isRecord(body) && body.code === 11 && isFilledString(body.token)
+      ? { kind: "unverified", token: body.token, message: messageOf(body) }
+      : { kind: "generic" };
+  }
+  if (status === 422) return fieldsOrGeneric(body);
+  if (status === 429) return { kind: "throttled" };
+  return { kind: "generic" };
+}
+
+// 204 enviado; 400 código 12 ya activada; 401 token no válido; 429 límite; el resto (422 incluido) genérico
+export function interpretEmailVerification(status: number, body: unknown): EmailVerificationOutcome {
+  if (status === 204) return { kind: "sent" };
+  if (status === 400) return isRecord(body) && body.code === 12 ? { kind: "alreadyVerified" } : { kind: "generic" };
+  if (status === 401) return { kind: "expired" };
+  if (status === 429) return { kind: "throttled" };
+  return { kind: "generic" };
+}
+
+// 204 siempre que la entrada sea válida (no revela si la cuenta existe); 422 formato/site; 429 límite
+export function interpretForgotPassword(status: number, body: unknown): ForgotPasswordOutcome {
+  if (status === 204) return { kind: "sent" };
+  if (status === 422) return fieldsOrGeneric(body);
+  if (status === 429) return { kind: "throttled" };
+  return { kind: "generic" };
 }
