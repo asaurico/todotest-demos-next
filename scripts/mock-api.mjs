@@ -3,7 +3,8 @@
 // email-signup-permiso-step2 §5: el permiso solo se valida en el registro final;
 // email-signup-final-validation: sin /register/email/validate, el registro es la única validación;
 // google-signin: /register/google, /register/google/link y /register/google/complete con el contrato congelado en M2,
-// y POST /logout (enmienda A2)).
+// y POST /logout (enmienda A2); apple-signin: /register/apple, /link y /complete con APL-*, nonce obligatorio
+// sin verificar, nombre del cuerpo y tokens pendientes ligados al proveedor).
 // Sin dependencias: solo node:http y node:crypto. Nunca registra cuerpos ni tokens (datos personales).
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -14,6 +15,9 @@ const REGISTER_PATH = `${BASE}/register/email`;
 const GOOGLE_PATH = `${BASE}/register/google`;
 const GOOGLE_LINK_PATH = `${BASE}/register/google/link`;
 const GOOGLE_COMPLETE_PATH = `${BASE}/register/google/complete`;
+const APPLE_PATH = `${BASE}/register/apple`;
+const APPLE_LINK_PATH = `${BASE}/register/apple/link`;
+const APPLE_COMPLETE_PATH = `${BASE}/register/apple/complete`;
 const LOGOUT_PATH = `${BASE}/logout`;
 
 // Límites por IP y ruta en ventana deslizante de 60 s (spec §12.4 y §13 A2); MOCK_RATE_LIMIT para los e2e
@@ -23,6 +27,9 @@ const LIMITS = {
   [GOOGLE_PATH]: RATE_LIMIT,
   [GOOGLE_LINK_PATH]: RATE_LIMIT,
   [GOOGLE_COMPLETE_PATH]: RATE_LIMIT,
+  [APPLE_PATH]: RATE_LIMIT,
+  [APPLE_LINK_PATH]: RATE_LIMIT,
+  [APPLE_COMPLETE_PATH]: RATE_LIMIT,
   [LOGOUT_PATH]: RATE_LIMIT,
 };
 const hits = new Map();
@@ -113,9 +120,10 @@ function localPart(email) {
   return typeof email === "string" ? email.split("@")[0] : "";
 }
 
-// Cuentas creadas en este proceso (email en minúsculas → {id, password}) y vínculos Google (sub → id)
+// Cuentas creadas en este proceso (email en minúsculas → {id, password}, compartidas entre proveedores)
+// y vínculos sociales (proveedor:sub → id)
 const accounts = new Map();
-const googleLinks = new Map();
+const socialLinks = new Map(); // "proveedor:sub" → id
 let nextUserId = 10000;
 
 function handle(b) {
@@ -150,7 +158,7 @@ function legonRule(b, errors) {
   if (b.legon !== true) errors.legon = ["Debes aceptar la política de privacidad."];
 }
 
-// --- Google (google-signin): contrato congelado en M2; el mock nunca verifica JWT ---
+// --- Google (google-signin) y Apple (apple-signin): contrato congelado en M2; el mock nunca verifica JWT ni nonce ---
 
 // TTL de los tokens temporales (15 min por defecto); los escenarios "-expiring" usan 2 s
 const GOOGLE_TTL_MS = Number(process.env.MOCK_GOOGLE_TTL_MS ?? 900_000);
@@ -158,7 +166,7 @@ const EXPIRING_TTL_MS = 2000;
 const PLATFORMS = ["web", "android", "ios"];
 const MAX_LINK_FAILURES = 5;
 
-// Textos {code, message} congelados en M2
+// Textos {code, message} congelados en M2 (google-signin: GOO; apple-signin: APL)
 const GOO = {
   "001": [401, "No se ha podido verificar la cuenta de Google"],
   "002": [403, "La cuenta de Google no tiene un email verificado"],
@@ -169,13 +177,18 @@ const GOO = {
   500: [500, "Error interno"],
 };
 
-function goo(code) {
-  const [status, message] = GOO[code];
-  return [status, { code: `GOO-${code}`, message }];
-}
+const APL = {
+  "001": [401, "No se ha podido verificar la cuenta de Apple"],
+  "002": [403, "La cuenta de Apple no tiene un email verificado"],
+  "003": [401, "Contraseña incorrecta"],
+  "004": [410, "La solicitud ha caducado. Vuelve a continuar con Apple"],
+  "005": [409, "Esta cuenta ya está vinculada a otra cuenta de Apple"],
+  "006": [409, "Ya existe una cuenta con este email. Vuelve a continuar con Apple"],
+  500: [500, "Error interno"],
+};
 
 // Escenarios fijos por valor exacto de id_token (el sub es el propio valor)
-const FIXED = {
+const FIXED_GOOGLE = {
   "mock-google-linked": { outcome: "linked", id: 9001 },
   "mock-google-link": { outcome: "link", email: "mock-link@example.com", id: 9002, password: "mock-password1" },
   "mock-google-link-conflict": { outcome: "link", email: "mock-link@example.com", id: 9002, password: "mock-password1", conflict: true },
@@ -189,41 +202,83 @@ const FIXED = {
   "mock-google-500": { outcome: "error" },
 };
 
-// Tokens temporales pendientes (token → fila) e índice por sub: un nuevo intercambio reemplaza el anterior
+// Apple: sin nombre propio (el nombre llega en el cuerpo, solo la primera vez)
+const APPLE_NEW_EMAIL = "mock-apple-new@privaterelay.appleid.com";
+const FIXED_APPLE = {
+  "mock-apple-linked": { outcome: "linked", id: 9101 },
+  "mock-apple-link": { outcome: "link", email: "mock-apple-link@example.com", id: 9102, password: "mock-password1" },
+  "mock-apple-link-conflict": { outcome: "link", email: "mock-apple-link@example.com", id: 9102, password: "mock-password1", conflict: true },
+  "mock-apple-link-expiring": { outcome: "link", email: "mock-apple-link@example.com", id: 9102, password: "mock-password1", ttl: EXPIRING_TTL_MS },
+  "mock-apple-new": { outcome: "new", email: APPLE_NEW_EMAIL, name: null, id: 9103 },
+  "mock-apple-new-conflict": { outcome: "new", email: APPLE_NEW_EMAIL, name: null, id: 9103, conflict: true },
+  "mock-apple-new-expiring": { outcome: "new", email: APPLE_NEW_EMAIL, name: null, id: 9103, ttl: EXPIRING_TTL_MS },
+  "mock-apple-unverified": { outcome: "unverified" },
+  "mock-apple-429": { outcome: "throttled" },
+  "mock-apple-500": { outcome: "error" },
+};
+
+// Configuración por proveedor: mismo contrato, códigos y escenarios propios
+const PROVIDERS = {
+  google: { prefix: "GOO", texts: GOO, fixed: FIXED_GOOGLE },
+  apple: { prefix: "APL", texts: APL, fixed: FIXED_APPLE },
+};
+
+function errorOf(provider, code) {
+  const { prefix, texts } = PROVIDERS[provider];
+  const [status, message] = texts[code];
+  return [status, { code: `${prefix}-${code}`, message }];
+}
+
+// Clave por proveedor y sub: el mismo sub en Google y Apple son identidades distintas
+function identityKey(provider, sub) {
+  return `${provider}:${sub}`;
+}
+
+// Tokens temporales pendientes (token → fila) e índice por proveedor+sub: un nuevo intercambio reemplaza el anterior
 const pending = new Map();
 const pendingBySub = new Map();
 
-function dropPendingForSub(sub) {
-  const token = pendingBySub.get(sub);
+function dropPendingForSub(provider, sub) {
+  const key = identityKey(provider, sub);
+  const token = pendingBySub.get(key);
   if (token) pending.delete(token);
-  pendingBySub.delete(sub);
+  pendingBySub.delete(key);
+}
+
+function pendingNameFor(provider, sub) {
+  const token = pendingBySub.get(identityKey(provider, sub));
+  const row = token ? pending.get(token) : null;
+  return row && row.purpose === "register" ? row.name : null;
 }
 
 function createPending(row, ttl) {
-  dropPendingForSub(row.sub);
+  dropPendingForSub(row.provider, row.sub);
   const token = randomBytes(32).toString("hex"); // 64 caracteres
   // Validez con reloj monótono (el reloj de pared puede derivar respecto a los temporizadores, p. ej. en WSL);
   // expires_at se informa en hora UTC de pared
   pending.set(token, { ...row, failedAttempts: 0, deadline: performance.now() + ttl });
-  pendingBySub.set(row.sub, token);
+  pendingBySub.set(identityKey(row.provider, row.sub), token);
   return { token, expiresAt: new Date(Date.now() + ttl).toISOString() };
 }
 
 function deletePending(token) {
   const row = pending.get(token);
-  if (row && pendingBySub.get(row.sub) === token) pendingBySub.delete(row.sub);
+  if (row && pendingBySub.get(identityKey(row.provider, row.sub)) === token) {
+    pendingBySub.delete(identityKey(row.provider, row.sub));
+  }
   pending.delete(token);
 }
 
-// Fila válida para ese propósito (la caducidad se comprueba al leer)
-function validPending(token, purpose) {
+// Fila válida para ese propósito y proveedor (la caducidad se comprueba al leer).
+// Un token de otro proveedor no es válido aquí pero no se consume (decisión M2 de apple-signin)
+function validPending(token, purpose, provider) {
   const row = pending.get(token);
   if (!row) return null;
   if (row.deadline <= performance.now()) {
     deletePending(token);
     return null;
   }
-  return row.purpose === purpose ? row : null;
+  return row.purpose === purpose && row.provider === provider ? row : null;
 }
 
 function isPendingToken(value) {
@@ -264,89 +319,117 @@ function invalidSite(site) {
   return typeof site !== "string" || !SITES.includes(site);
 }
 
-function googleName(name) {
-  return typeof name === "string" && name.trim() !== "" ? name.slice(0, 100) : null;
+// Nombre de pendiente: recortado a 100; vacío o solo espacios → null
+function pendingName(name) {
+  if (typeof name !== "string") return null;
+  const trimmed = name.trim();
+  return trimmed ? trimmed.slice(0, 100) : null;
 }
 
-// POST /register/google
-function handleGoogleExchange(b) {
-  if (invalidSite(b.site)) return [422, invalid({ site: ["Site desconocido."] })];
-  const errors = {};
-  if (isBlank(b.id_token)) errors.id_token = ["El campo id token es obligatorio."];
-  if (isBlank(b.platform)) errors.platform = ["El campo platform es obligatorio."];
-  else if (!PLATFORMS.includes(b.platform)) errors.platform = ["Plataforma desconocida."];
-  if (Object.keys(errors).length) return [422, invalid(errors)];
-
-  // Solo claves propias (nunca __proto__, constructor…)
-  const fixed = Object.hasOwn(FIXED, b.id_token) ? FIXED[b.id_token] : null;
-  if (fixed) return exchangeFixed(b, fixed);
-
-  // Modo con estado: payload sin verificar de un token real de Google
-  const claims = decodeJwt(b.id_token);
-  if (!claims || isBlank(claims.sub) || isBlank(claims.email)) return goo("001");
-  if (claims.email_verified !== true && claims.email_verified !== "true") return goo("002");
-  const sub = claims.sub;
-  const email = claims.email;
-  if (googleLinks.has(sub)) {
-    dropPendingForSub(sub);
-    return [200, session(googleLinks.get(sub))];
-  }
-  const account = accounts.get(email.toLowerCase());
-  if (account) {
-    const p = createPending(
-      { purpose: "link", sub, email, site: b.site, userId: account.id, password: account.password, stateful: true },
-      GOOGLE_TTL_MS,
-    );
-    return [202, { next: "link", link_token: p.token, expires_at: p.expiresAt, email }];
-  }
-  const name = googleName(claims.name);
-  const p = createPending({ purpose: "register", sub, email, name, site: b.site, stateful: true }, GOOGLE_TTL_MS);
-  return [202, { next: "complete", registration_token: p.token, expires_at: p.expiresAt, email, name }];
+// Google toma el nombre del token; Apple, del cuerpo (o el del pendiente anterior del mismo sub)
+function registerName(provider, b, claimsName, sub) {
+  if (provider === "google") return typeof claimsName === "string" && claimsName.trim() !== "" ? claimsName.slice(0, 100) : null;
+  return pendingName(b.name) ?? pendingNameFor(provider, sub);
 }
 
-function exchangeFixed(b, f) {
+// POST /register/{google|apple}: site → errores de campos juntos → token
+function makeExchange(provider) {
+  return (b) => {
+    if (invalidSite(b.site)) return [422, invalid({ site: ["Site desconocido."] })];
+    const errors = {};
+    if (isBlank(b.id_token)) errors.id_token = ["El campo id token es obligatorio."];
+    if (provider === "apple" && isBlank(b.nonce)) errors.nonce = ["El campo nonce es obligatorio."];
+    if (isBlank(b.platform)) errors.platform = ["El campo platform es obligatorio."];
+    else if (!PLATFORMS.includes(b.platform)) errors.platform = ["Plataforma desconocida."];
+    if (provider === "apple" && b.name !== undefined && b.name !== null && typeof b.name !== "string") {
+      errors.name = ["El campo name debe ser una cadena de texto."];
+    }
+    if (Object.keys(errors).length) return [422, invalid(errors)];
+
+    // Solo claves propias (nunca __proto__, constructor…)
+    const table = PROVIDERS[provider].fixed;
+    const fixed = Object.hasOwn(table, b.id_token) ? table[b.id_token] : null;
+    if (fixed) return exchangeFixed(provider, b, fixed);
+
+    // Modo con estado: payload sin verificar de un token real del proveedor
+    const claims = decodeJwt(b.id_token);
+    if (!claims || isBlank(claims.sub) || isBlank(claims.email)) return errorOf(provider, "001");
+    if (claims.email_verified !== true && claims.email_verified !== "true") return errorOf(provider, "002");
+    const sub = claims.sub;
+    const email = claims.email;
+    const linkKey = identityKey(provider, sub);
+    if (socialLinks.has(linkKey)) {
+      dropPendingForSub(provider, sub);
+      return [200, session(socialLinks.get(linkKey))];
+    }
+    const account = accounts.get(email.toLowerCase());
+    if (account) {
+      const p = createPending(
+        { provider, purpose: "link", sub, email, site: b.site, userId: account.id, password: account.password, stateful: true },
+        GOOGLE_TTL_MS,
+      );
+      return [202, { next: "link", link_token: p.token, expires_at: p.expiresAt, email }];
+    }
+    const name = registerName(provider, b, claims.name, sub);
+    const p = createPending({ provider, purpose: "register", sub, email, name, site: b.site, stateful: true }, GOOGLE_TTL_MS);
+    return [202, { next: "complete", registration_token: p.token, expires_at: p.expiresAt, email, name }];
+  };
+}
+
+function exchangeFixed(provider, b, f) {
   const sub = b.id_token;
-  if (f.outcome === "unverified") return goo("002");
+  if (f.outcome === "unverified") return errorOf(provider, "002");
   if (f.outcome === "throttled") return [429, { message: "Too Many Attempts." }];
-  if (f.outcome === "error") return goo(500);
+  if (f.outcome === "error") return errorOf(provider, 500);
   if (f.outcome === "linked") {
-    dropPendingForSub(sub);
+    dropPendingForSub(provider, sub);
     return [200, session(f.id)];
   }
   const ttl = f.ttl ?? GOOGLE_TTL_MS;
   if (f.outcome === "link") {
     const p = createPending(
-      { purpose: "link", sub, email: f.email, site: b.site, userId: f.id, password: f.password, conflict: Boolean(f.conflict) },
+      { provider, purpose: "link", sub, email: f.email, site: b.site, userId: f.id, password: f.password, conflict: Boolean(f.conflict) },
       ttl,
     );
     return [202, { next: "link", link_token: p.token, expires_at: p.expiresAt, email: f.email }];
   }
+  const name = provider === "apple" ? registerName(provider, b, null, sub) : f.name;
   const p = createPending(
-    { purpose: "register", sub, email: f.email, name: f.name, site: b.site, userId: f.id, conflict: Boolean(f.conflict) },
+    { provider, purpose: "register", sub, email: f.email, name, site: b.site, userId: f.id, conflict: Boolean(f.conflict) },
     ttl,
   );
-  return [202, { next: "complete", registration_token: p.token, expires_at: p.expiresAt, email: f.email, name: f.name }];
+  return [202, { next: "complete", registration_token: p.token, expires_at: p.expiresAt, email: f.email, name }];
 }
 
-// POST /register/google/link: token mal formado → 422; sin fila válida → 410; sin contraseña → 422; incorrecta → 401
-function handleGoogleLink(b) {
-  if (!isPendingToken(b.link_token)) return [422, invalid({ link_token: ["El campo link token es obligatorio."] })];
-  const row = validPending(b.link_token, "link");
-  if (!row) return goo("004");
-  if (typeof b.password !== "string" || b.password === "") {
-    return [422, invalid({ password: ["El campo password es obligatorio."] })];
+// POST /register/{google|apple}/link: token mal formado → 422; sin fila válida → 410; sin contraseña → 422; incorrecta → 401
+function makeLink(provider) {
+  return (b) => {
+    if (!isPendingToken(b.link_token)) return [422, invalid({ link_token: ["El campo link token es obligatorio."] })];
+    const row = validPending(b.link_token, "link", provider);
+    if (!row) return errorOf(provider, "004");
+    if (typeof b.password !== "string" || b.password === "") {
+      return [422, invalid({ password: ["El campo password es obligatorio."] })];
+    }
+    if (row.password === null || b.password !== row.password) {
+      row.failedAttempts += 1;
+      if (row.failedAttempts >= MAX_LINK_FAILURES) deletePending(b.link_token);
+      return errorOf(provider, "003");
+    }
+    deletePending(b.link_token);
+    if (row.conflict) return errorOf(provider, "005");
+    // Spec §7.4: el sub ya se vinculó entretanto o el usuario ya tiene otra cuenta de este proveedor → 409
+    const linkKey = identityKey(provider, row.sub);
+    if (row.stateful && (socialLinks.has(linkKey) || userLinkedTo(provider, row.userId))) return errorOf(provider, "005");
+    if (row.stateful) socialLinks.set(linkKey, row.userId);
+    return [200, session(row.userId)];
+  };
+}
+
+function userLinkedTo(provider, userId) {
+  for (const [key, id] of socialLinks) {
+    if (id === userId && key.startsWith(`${provider}:`)) return true;
   }
-  if (row.password === null || b.password !== row.password) {
-    row.failedAttempts += 1;
-    if (row.failedAttempts >= MAX_LINK_FAILURES) deletePending(b.link_token);
-    return goo("003");
-  }
-  deletePending(b.link_token);
-  if (row.conflict) return goo("005");
-  // Spec §7.4: el sub ya se vinculó entretanto o el usuario ya tiene otra cuenta de Google → 409
-  if (row.stateful && (googleLinks.has(row.sub) || [...googleLinks.values()].includes(row.userId))) return goo("005");
-  if (row.stateful) googleLinks.set(row.sub, row.userId);
-  return [200, session(row.userId)];
+  return false;
 }
 
 // Reglas de "Completa el registro" por sitio: las del registro por email sin email ni contraseñas
@@ -364,34 +447,40 @@ function completeFieldErrors(b, askNombre) {
   return errors;
 }
 
-// POST /register/google/complete: token → 410 → site desconocido → site distinto → campos
-function handleGoogleComplete(b) {
-  if (!isPendingToken(b.registration_token)) {
-    return [422, invalid({ registration_token: ["El campo registration token es obligatorio."] })];
-  }
-  const row = validPending(b.registration_token, "register");
-  if (!row) return goo("004");
-  if (invalidSite(b.site)) return [422, invalid({ site: ["Site desconocido."] })];
-  if (b.site !== row.site) return [422, invalid({ site: ["El site no coincide con el del registro iniciado."] })];
-  const errors = completeFieldErrors(b, row.name === null);
-  if (Object.keys(errors).length) return [422, invalid(errors)];
-  deletePending(b.registration_token);
-  if (row.conflict) return goo("006");
-  // Spec §7.4: el email ya existe o el sub ya se vinculó entretanto → 409 (no se crea nada)
-  if (row.stateful && (accounts.has(row.email.toLowerCase()) || googleLinks.has(row.sub))) return goo("006");
-  const id = row.stateful ? nextUserId++ : row.userId;
-  if (row.stateful) {
-    accounts.set(row.email.toLowerCase(), { id, password: null });
-    googleLinks.set(row.sub, id);
-  }
-  return [201, session(id)];
+// POST /register/{google|apple}/complete: token → 410 → site desconocido → site distinto → campos
+function makeComplete(provider) {
+  return (b) => {
+    if (!isPendingToken(b.registration_token)) {
+      return [422, invalid({ registration_token: ["El campo registration token es obligatorio."] })];
+    }
+    const row = validPending(b.registration_token, "register", provider);
+    if (!row) return errorOf(provider, "004");
+    if (invalidSite(b.site)) return [422, invalid({ site: ["Site desconocido."] })];
+    if (b.site !== row.site) return [422, invalid({ site: ["El site no coincide con el del registro iniciado."] })];
+    const errors = completeFieldErrors(b, row.name === null);
+    if (Object.keys(errors).length) return [422, invalid(errors)];
+    deletePending(b.registration_token);
+    if (row.conflict) return errorOf(provider, "006");
+    // Spec §7.4: el email ya existe o el sub ya se vinculó entretanto → 409 (no se crea nada)
+    const linkKey = identityKey(provider, row.sub);
+    if (row.stateful && (accounts.has(row.email.toLowerCase()) || socialLinks.has(linkKey))) return errorOf(provider, "006");
+    const id = row.stateful ? nextUserId++ : row.userId;
+    if (row.stateful) {
+      accounts.set(row.email.toLowerCase(), { id, password: null });
+      socialLinks.set(linkKey, id);
+    }
+    return [201, session(id)];
+  };
 }
 
 const HANDLERS = {
   [REGISTER_PATH]: handle,
-  [GOOGLE_PATH]: handleGoogleExchange,
-  [GOOGLE_LINK_PATH]: handleGoogleLink,
-  [GOOGLE_COMPLETE_PATH]: handleGoogleComplete,
+  [GOOGLE_PATH]: makeExchange("google"),
+  [GOOGLE_LINK_PATH]: makeLink("google"),
+  [GOOGLE_COMPLETE_PATH]: makeComplete("google"),
+  [APPLE_PATH]: makeExchange("apple"),
+  [APPLE_LINK_PATH]: makeLink("apple"),
+  [APPLE_COMPLETE_PATH]: makeComplete("apple"),
   [LOGOUT_PATH]: handleLogout,
 };
 

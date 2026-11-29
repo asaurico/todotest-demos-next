@@ -85,6 +85,31 @@ Escenarios fijos por valor exacto de `id_token`:
 
 Modo con estado (un JWT real de Google, decodificado **sin verificar**): `sub` vinculado → 200; email (sin distinguir mayúsculas) creado antes con `POST /register/email` en este proceso → 202 `link` con la contraseña de ese registro; si no → 202 `complete` (al completarlo, el siguiente intercambio da 200). `email_verified` distinto de `true` → 403. El estado se pierde al reiniciar el mock.
 
+#### Apple (apple-signin)
+
+`POST /register/apple`, `/register/apple/link` y `/register/apple/complete` siguen el mismo contrato que Google con textos `APL-001`…`APL-500` (congelados en M2). La web no tiene botón de Apple funcional: estas rutas son para demos-react. Diferencias del intercambio:
+
+- `nonce` (texto) obligatorio: ausente, vacío o no texto → 422 `nonce`. El mock **no lo verifica** contra el token.
+- `name` opcional (el nombre que Apple da solo la primera vez): recortado, máx. 100; `null` o solo espacios → sin nombre; no texto → 422 `name`. Solo se usa como nombre del pendiente del resultado C; si un nuevo intercambio del mismo `sub` llega sin `name`, se conserva el nombre anterior.
+- Orden: `site` solo → `id_token`, `nonce`, `platform` y `name` juntos → token.
+
+Los tokens pendientes están ligados al proveedor: un token de Google en una ruta de Apple (o al revés) → 410 con el código de la ruta llamada (`APL-004` / `GOO-004`), sin consumirlo. Las cuentas son comunes: un email creado con Google o con `POST /register/email` da `link` en Apple. El mismo `sub` en Google y en Apple son identidades distintas.
+
+| `id_token` | Intercambio | Después |
+|---|---|---|
+| `mock-apple-linked` | 200 `{id: 9101, token}` | — |
+| `mock-apple-link` | 202 `link` (`mock-apple-link@example.com`) | contraseña `mock-password1` → 200 `{id: 9102}`; otra → 401 `APL-003`; 5 fallos → 410 |
+| `mock-apple-link-conflict` | 202 `link` | contraseña correcta → 409 `APL-005` |
+| `mock-apple-link-expiring` | 202 `link`, caduca en 2 s | → 410 |
+| `mock-apple-new` | 202 `complete` (`mock-apple-new@privaterelay.appleid.com`, `name` del cuerpo o el conservado, si no `null`) | válido → 201 `{id: 9103}`; reutilizado → 410 |
+| `mock-apple-new-conflict` | 202 `complete` | válido → 409 `APL-006` |
+| `mock-apple-new-expiring` | 202 `complete`, caduca en 2 s | → 410 |
+| `mock-apple-unverified` | 403 `APL-002` | — |
+| `mock-apple-429` / `mock-apple-500` | 429 / 500 `APL-500` | — |
+| cualquier otro texto | 401 `APL-001` | — |
+
+El modo con estado (JWT sin verificar) funciona igual que en Google; el nombre sale del cuerpo, no del token. `MOCK_GOOGLE_TTL_MS` también fija la caducidad de los tokens de Apple. Las sesiones de Apple sirven para `POST /logout`.
+
 ### Tests
 
 `npm test` ejecuta los tests unitarios del contrato (`tests/*.test.mjs`) con el runner nativo de Node (requiere Node ≥ 22.18).
