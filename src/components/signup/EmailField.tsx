@@ -5,16 +5,18 @@ import { inputClass, labelClass } from "./ui";
 
 type EmailFieldProps = {
   value: string;
+  // Etiqueta visible; el registro usa la de por defecto ("Email*")
+  label?: string;
   messages?: string[];
   onChange: (value: string) => void;
 };
 
-export default function EmailField({ value, messages, onChange }: EmailFieldProps) {
+export default function EmailField({ value, label = "Email*", messages, onChange }: EmailFieldProps) {
   const invalid = Boolean(messages?.length);
   return (
     <div className="mb-3">
       <label htmlFor="email" className={labelClass}>
-        Email*
+        {label}
       </label>
       <div className="relative">
         <input

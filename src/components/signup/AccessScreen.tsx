@@ -1,4 +1,5 @@
-// Pantalla 1 "Acceso" (Server Component). Google es funcional (google-signin); Apple y e-mail siguen siendo solo visuales.
+// Pantalla 1 "Acceso" (Server Component). Google es funcional (google-signin) y el e-mail abre
+// "Iniciar sesión" (demos-email-login); Apple sigue siendo solo visual en la web.
 // El contenido se pasa como children a GoogleFlow (cliente), que lo sustituye por la vinculación, el registro o la sesión.
 import Link from "next/link";
 import ScreenHeader from "./ScreenHeader";
@@ -29,10 +30,10 @@ export default function AccessScreen({ country }: { country: Country }) {
               <span className="h-px flex-1 bg-zinc-300" />o<span className="h-px flex-1 bg-zinc-300" />
             </div>
             <div className="w-full px-6">
-              <button type="button" title="Próximamente" className={outlined}>
+              <Link href={`/${country}/iniciar-sesion`} className={outlined}>
                 <MailIcon />
                 Iniciar sesión con e-mail
-              </button>
+              </Link>
             </div>
             <p className="mt-2 text-xs text-zinc-800">
               ¿No tienes cuenta?{" "}

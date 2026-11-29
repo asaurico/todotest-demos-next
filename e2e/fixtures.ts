@@ -25,7 +25,8 @@ export const test = base.extend<Fixtures>({
     async ({ page }, provide) => {
       const tokens = new Set<string>();
       page.on("response", async (res) => {
-        if (!res.url().includes("/register/google")) return;
+        // Respuestas con tokens: Google y /login (sesión o token limitado del 403)
+        if (!res.url().includes("/register/google") && !res.url().endsWith("/login")) return;
         try {
           const body = await res.json();
           for (const key of ["link_token", "registration_token", "token"]) {
