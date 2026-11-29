@@ -110,6 +110,36 @@ Los tokens pendientes están ligados al proveedor: un token de Google en una rut
 
 El modo con estado (JWT sin verificar) funciona igual que en Google; el nombre sale del cuerpo, no del token. `MOCK_GOOGLE_TTL_MS` también fija la caducidad de los tokens de Apple. Las sesiones de Apple sirven para `POST /logout`.
 
+#### Inicio de sesión por email (demos-email-login)
+
+`POST /login`, `POST /users/me/email-verification` y `POST /forgot-password` siguen el contrato del backend (los textos 422 son los mismos que envía Laravel). Las tres rutas tienen el límite `MOCK_RATE_LIMIT` por IP y ruta.
+
+`POST /login` (`{email, password}`):
+
+- 422 con los dos campos a la vez: email vacío → "El email es obligatorio"; sin `@` → "El formato del email no es correcto"; contraseña vacía → "El campo contraseña es obligatorio. " (con el espacio final del backend). `message` = primer error y, si hay dos, " (y 1 error más)".
+- 401 `{"code":10,"message":"Credenciales incorrectas"}` para contraseña incorrecta y para email desconocido (no revela si existe).
+- 403 `{token, code: 11, message: "Email no verificado"}`, sin `id`: el token es **limitado** (`mock-limited-…`), solo sirve para el reenvío; `/logout` con él → 403 `code` 11.
+- El email se compara recortado y sin distinguir mayúsculas.
+
+Escenarios fijos por parte local del email (cualquier dominio; contraseña `mock-password1`):
+
+| Email (parte local) | Login | Reenvío con su token |
+|---|---|---|
+| `mock-login` | 200 `{id: 9201, token}` (sesión válida para `/logout`); otra contraseña → 401 | — |
+| `mock-unverified` | 403 | 204 |
+| `mock-unverified-activated` | 403 | 400 `{"code":12,"message":"Cuenta ya activada"}` |
+| `mock-unverified-429` | 403 | 429 |
+| `mock-unverified-500` | 403 | 500 |
+| `mock-login-429` / `mock-login-500` | 429 / 500 (cualquier contraseña) | — |
+
+Con estado: una cuenta creada con `POST /register/email` en este proceso entra **sin verificar** (403 con su contraseña; su reenvío → 204). Las cuentas sociales (sin contraseña) → 401.
+
+`POST /users/me/email-verification` (`Authorization: Bearer <token limitado>`, `{site}`): sin Bearer o desconocido → 401 `{"code":13,"message":"No autenticado"}`; token de sesión → 400 `code` 12; `site` no válido → 422; después, la respuesta del escenario.
+
+`POST /forgot-password` (`{email, site}`): valida los dos campos a la vez (email vacío → "El email es necesario."; sin `@` → "El email debe ser una dirección válida."; `site` ausente → "El campo site es requerido."; desconocido → "Site desconocido."). `mock-forgot-429@…` → 429 y `mock-forgot-500@…` → 500. Cualquier otro email bien formado, exista o no → **204 sin cuerpo** (nunca revela si hay cuenta).
+
+`GET /__mock/requests` devuelve `{requests: [{method, path, status}]}` con las últimas 1000 peticiones (sin cuerpos, cabeceras ni tokens); `?path=/api/v1/users/me/email-verification` filtra por ruta exacta. Sirve para contar reenvíos (p. ej. `curl http://localhost:8001/__mock/requests?path=/api/v1/users/me/email-verification`). La consola del mock también registra `MÉTODO ruta → estado`.
+
 ### Tests
 
 `npm test` ejecuta los tests unitarios del contrato (`tests/*.test.mjs`) con el runner nativo de Node (requiere Node ≥ 22.18).

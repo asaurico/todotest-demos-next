@@ -4,7 +4,9 @@
 // email-signup-final-validation: sin /register/email/validate, el registro es la única validación;
 // google-signin: /register/google, /register/google/link y /register/google/complete con el contrato congelado en M2,
 // y POST /logout (enmienda A2); apple-signin: /register/apple, /link y /complete con APL-*, nonce obligatorio
-// sin verificar, nombre del cuerpo y tokens pendientes ligados al proveedor).
+// sin verificar, nombre del cuerpo y tokens pendientes ligados al proveedor;
+// demos-email-login: /login, /users/me/email-verification con tokens limitados, /forgot-password sin enumeración
+// y GET /__mock/requests con el registro de peticiones, solo método, ruta y estado).
 // Sin dependencias: solo node:http y node:crypto. Nunca registra cuerpos ni tokens (datos personales).
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -19,6 +21,11 @@ const APPLE_PATH = `${BASE}/register/apple`;
 const APPLE_LINK_PATH = `${BASE}/register/apple/link`;
 const APPLE_COMPLETE_PATH = `${BASE}/register/apple/complete`;
 const LOGOUT_PATH = `${BASE}/logout`;
+const LOGIN_PATH = `${BASE}/login`;
+const EMAIL_VERIFICATION_PATH = `${BASE}/users/me/email-verification`;
+const FORGOT_PASSWORD_PATH = `${BASE}/forgot-password`;
+// Registro de peticiones para los tests (fuera de /api/v1)
+const REQUESTS_PATH = "/__mock/requests";
 
 // Límites por IP y ruta en ventana deslizante de 60 s (spec §12.4 y §13 A2); MOCK_RATE_LIMIT para los e2e
 const RATE_LIMIT = Number(process.env.MOCK_RATE_LIMIT ?? 20);
@@ -31,6 +38,9 @@ const LIMITS = {
   [APPLE_LINK_PATH]: RATE_LIMIT,
   [APPLE_COMPLETE_PATH]: RATE_LIMIT,
   [LOGOUT_PATH]: RATE_LIMIT,
+  [LOGIN_PATH]: RATE_LIMIT,
+  [EMAIL_VERIFICATION_PATH]: RATE_LIMIT,
+  [FORGOT_PASSWORD_PATH]: RATE_LIMIT,
 };
 const hits = new Map();
 
@@ -45,7 +55,7 @@ function throttled(path, ip) {
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization",
 };
 
@@ -298,6 +308,8 @@ function session(id) {
 // sin cabecera, token desconocido o ya revocado → 401 {code: 13}
 function handleLogout(_body, req) {
   const match = /^Bearer (.+)$/.exec(req.headers.authorization ?? "");
+  // Token limitado de un 403 de /login: no sirve para cerrar sesión (como Laravel)
+  if (match && limited.has(match[1])) return [403, { code: 11, message: "Email no verificado" }];
   if (!match || !sessions.has(match[1])) return [401, { code: 13, message: "No autenticado" }];
   sessions.delete(match[1]);
   return [204, undefined];
@@ -473,6 +485,118 @@ function makeComplete(provider) {
   };
 }
 
+// --- Inicio de sesión por email (demos-email-login): textos 422 iguales a los del backend (M2-11) ---
+
+const LOGIN_PASSWORD = "mock-password1";
+
+// Escenarios fijos por parte local del email (recortada y en minúsculas, cualquier dominio).
+// `resend`: respuesta del reenvío con el token limitado de ese escenario
+const FIXED_LOGIN = {
+  "mock-login": { outcome: "verified", id: 9201 },
+  "mock-unverified": { outcome: "unverified", resend: "sent" },
+  "mock-unverified-activated": { outcome: "unverified", resend: "activated" },
+  "mock-unverified-429": { outcome: "unverified", resend: "throttled" },
+  "mock-unverified-500": { outcome: "unverified", resend: "error" },
+  "mock-login-429": { outcome: "throttled" },
+  "mock-login-500": { outcome: "error" },
+};
+
+const FIXED_FORGOT = {
+  "mock-forgot-429": "throttled",
+  "mock-forgot-500": "error",
+};
+
+// Tokens limitados de un 403 (token → escenario de reenvío): solo los acepta el reenvío
+const limited = new Map();
+
+// 422 con la forma del backend: message = primer error (+ " (y N error(es) más)")
+function invalidLike(errors) {
+  const messages = Object.values(errors).map((list) => list[0]);
+  const rest = messages.length - 1;
+  const suffix = rest === 0 ? "" : rest === 1 ? " (y 1 error más)" : ` (y ${rest} errores más)`;
+  return [422, { message: messages[0] + suffix, errors }];
+}
+
+function hasAt(value) {
+  return typeof value === "string" && value.includes("@");
+}
+
+function normalizedEmail(email) {
+  return email.trim().toLowerCase();
+}
+
+function fixedFor(table, email) {
+  const key = localPart(normalizedEmail(email));
+  return Object.hasOwn(table, key) ? table[key] : null;
+}
+
+function unverifiedResponse(resend) {
+  const token = `mock-limited-${randomBytes(8).toString("hex")}`;
+  limited.set(token, resend);
+  return [403, { token, code: 11, message: "Email no verificado" }];
+}
+
+const WRONG_CREDENTIALS = [401, { code: 10, message: "Credenciales incorrectas" }];
+
+// POST /login: 422 (campos juntos) → escenario fijo → cuenta con estado → 401
+function handleLogin(b) {
+  const errors = {};
+  if (isBlank(b.email)) errors.email = ["El email es obligatorio"];
+  else if (!hasAt(b.email)) errors.email = ["El formato del email no es correcto"];
+  if (typeof b.password !== "string" || b.password === "") errors.password = ["El campo contraseña es obligatorio. "];
+  if (Object.keys(errors).length) return invalidLike(errors);
+
+  const fixed = fixedFor(FIXED_LOGIN, b.email);
+  if (fixed) {
+    if (fixed.outcome === "throttled") return [429, { message: "Too Many Attempts." }];
+    if (fixed.outcome === "error") return [500, { message: "Error interno" }];
+    if (b.password !== LOGIN_PASSWORD) return WRONG_CREDENTIALS;
+    if (fixed.outcome === "verified") return [200, session(fixed.id)];
+    return unverifiedResponse(fixed.resend);
+  }
+  // Cuentas con estado: las de /register/email nunca están verificadas; las sociales no tienen contraseña
+  const account = accounts.get(normalizedEmail(b.email));
+  if (!account || account.password === null || account.password !== b.password) return WRONG_CREDENTIALS;
+  return unverifiedResponse("sent");
+}
+
+// POST /users/me/email-verification: Bearer → site → escenario del token limitado
+function handleEmailVerification(b, req) {
+  const match = /^Bearer (.+)$/.exec(req.headers.authorization ?? "");
+  const token = match ? match[1] : null;
+  if (token && sessions.has(token)) return [400, { code: 12, message: "Cuenta ya activada" }];
+  if (!token || !limited.has(token)) return [401, { code: 13, message: "No autenticado" }];
+  if (invalidSite(b.site)) return [422, invalid({ site: ["Site desconocido."] })];
+  const resend = limited.get(token);
+  if (resend === "activated") return [400, { code: 12, message: "Cuenta ya activada" }];
+  if (resend === "throttled") return [429, { message: "Too Many Attempts." }];
+  if (resend === "error") return [500, { message: "Error interno" }];
+  return [204, undefined];
+}
+
+// POST /forgot-password: email y site se validan juntos; entrada válida → siempre 204 (no revela la cuenta)
+function handleForgotPassword(b) {
+  const errors = {};
+  if (isBlank(b.email)) errors.email = ["El email es necesario."];
+  else if (!hasAt(b.email)) errors.email = ["El email debe ser una dirección válida."];
+  if (b.site === undefined || b.site === null || b.site === "") errors.site = ["El campo site es requerido."];
+  else if (invalidSite(b.site)) errors.site = ["Site desconocido."];
+  if (Object.keys(errors).length) return invalidLike(errors);
+  const fixed = fixedFor(FIXED_FORGOT, b.email);
+  if (fixed === "throttled") return [429, { message: "Too Many Attempts." }];
+  if (fixed === "error") return [500, { message: "Error interno" }];
+  return [204, undefined];
+}
+
+// Registro de peticiones (método, ruta, estado), últimas 1000; sin cuerpos, cabeceras ni tokens
+const MAX_LOG = 1000;
+const requestLog = [];
+
+function logRequest(method, path, status) {
+  requestLog.push({ method, path, status });
+  if (requestLog.length > MAX_LOG) requestLog.shift();
+}
+
 const HANDLERS = {
   [REGISTER_PATH]: handle,
   [GOOGLE_PATH]: makeExchange("google"),
@@ -482,16 +606,25 @@ const HANDLERS = {
   [APPLE_LINK_PATH]: makeLink("apple"),
   [APPLE_COMPLETE_PATH]: makeComplete("apple"),
   [LOGOUT_PATH]: handleLogout,
+  [LOGIN_PATH]: handleLogin,
+  [EMAIL_VERIFICATION_PATH]: handleEmailVerification,
+  [FORGOT_PASSWORD_PATH]: handleForgotPassword,
 };
 
 const server = createServer((req, res) => {
-  const path = (req.url ?? "").split("?")[0];
+  const [path, query = ""] = (req.url ?? "").split("?");
   const done = (status, body) => {
     console.log(`${req.method} ${path} → ${status}`);
+    if (path !== REQUESTS_PATH) logRequest(req.method, path, status);
     send(res, status, body);
   };
 
   if (req.method === "OPTIONS") return done(204);
+  // GET /__mock/requests[?path=<ruta exacta>]: registro de peticiones para contar llamadas en los tests
+  if (req.method === "GET" && path === REQUESTS_PATH) {
+    const filter = new URLSearchParams(query).get("path");
+    return done(200, { requests: filter === null ? requestLog : requestLog.filter((r) => r.path === filter) });
+  }
   if (req.method !== "POST" || !(path in LIMITS)) return done(404, {});
 
   const ip = req.socket.remoteAddress ?? "unknown";
