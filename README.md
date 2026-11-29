@@ -81,6 +81,8 @@ Escenarios fijos por valor exacto de `id_token`:
 | `mock-google-429` / `mock-google-500` | 429 / 500 `GOO-500` | — |
 | cualquier otro texto | 401 `GOO-001` | — |
 
+`POST /logout` (enmienda A2, como Laravel): `Authorization: Bearer <token>` con un token de sesión emitido por el mock (intercambio 200, vinculación 200 o registro 201) → 204 sin cuerpo y ese token queda revocado; sin cabecera, desconocido o ya revocado → 401 `{"code":13,"message":"No autenticado"}`. CORS permite la cabecera `Authorization`.
+
 Modo con estado (un JWT real de Google, decodificado **sin verificar**): `sub` vinculado → 200; email (sin distinguir mayúsculas) creado antes con `POST /register/email` en este proceso → 202 `link` con la contraseña de ese registro; si no → 202 `complete` (al completarlo, el siguiente intercambio da 200). `email_verified` distinto de `true` → 403. El estado se pierde al reiniciar el mock.
 
 ### Tests

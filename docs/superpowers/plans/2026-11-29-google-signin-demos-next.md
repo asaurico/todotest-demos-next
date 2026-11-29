@@ -611,3 +611,33 @@ Only after B1, D1 and U1, and only when orchestrator authorizes it.
 | 6–7 | 1 d |
 | Total D1 | ≈ 3.75 d |
 | 8 (I1) | ≈ 0.25 d (depends on U1 and B1) |
+
+## Amendment A2 — "Cerrar sesión" calls `POST /logout` (user 2026-11-29)
+
+Design §8 updated (A2). Authorized by orchestrator on top of e343688. Contract taken from a read-only check of the real Laravel `/logout`:
+- Request: `POST {API}/logout` with headers `Authorization: Bearer <session token>` and `Accept: application/json`, no body.
+- Valid token → 204 with an empty body; only that token is revoked.
+- Missing, invalid or already-revoked token → 401 `{"code":13,"message":"No autenticado"}`.
+- Unverified user → 403 `{"code":11,"message":"Email no verificado"}`. Not reachable with Google sessions, so the mock has no scenario for it.
+
+Changes:
+- `contract.ts` (shared, byte-identical in demos-react): `LOGOUT_TIMEOUT_MS = 5000` and `postLogout(baseUrl, token, fetchImpl, timeoutMs?) → Promise<"ok" | "failed">`.
+  - It never throws.
+  - 204 → `"ok"`. Every other status, a network error, the timeout (abort through `AbortController`) or a missing baseUrl → `"failed"`.
+  - The token travels only in the `Authorization` header.
+- `api.ts`: `postLogout(token)`.
+- `GoogleFlow`: logout goes through the same `guarded` in-flight lock (a double click sends one request). After any outcome it clears the in-memory session and runs `router.push("/")`. No error is shown.
+- `SignedInView`: the button is disabled while pending.
+- `mock-api.mjs`:
+  - `POST /api/v1/logout` revokes a session token issued by the mock (Google exchange A, link, complete) → 204. Otherwise → 401 `{code:13,message:"No autenticado"}`.
+  - CORS `Access-Control-Allow-Headers` now includes `Authorization`.
+  - The route counts toward `MOCK_RATE_LIMIT`.
+  - Handlers receive `req`, so the logout handler can read the header.
+
+Tests:
+- Unit (`tests/contract.test.mjs`): request shape, 204 → ok, 401/403/500 → failed, network error and no baseUrl → failed (no fetch), timeout aborts → failed.
+- e2e (`e2e/google-access.spec.ts`):
+  - logout sends exactly one request with `Bearer <token from the exchange>` and no body, gets 204, goes to `/`, and the token is then revoked (401);
+  - a 500 or a network failure still goes to `/` with no alert;
+  - a double click sends 1 request and the button is disabled while pending.
+- Mock HTTP checks: valid → 204 with empty body; reuse → 401 with the exact body; a second token is unaffected; missing header, unknown token or no `Bearer` scheme → 401; link session token valid; preflight allows `authorization`.

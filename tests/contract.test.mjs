@@ -236,3 +236,46 @@ test("postJsonWith usa el intérprete y es genérico sin baseUrl o con error de 
   };
   assert.deepEqual(await c.postJsonWith("http://h", "/x", {}, boom, c.interpretLink), { kind: "generic" });
 });
+
+// --- Cerrar sesión (google-signin, enmienda A2): POST /logout con Bearer; nunca lanza ---
+test("postLogout envía POST /logout con Bearer y Accept, sin cuerpo ni credenciales", async () => {
+  const stub = recordingFetch(new Response(null, { status: 204 }));
+  assert.equal(await c.postLogout("http://h/api/v1/", "tok", stub.fn), "ok");
+  assert.equal(stub.calls.length, 1);
+  const { url, init } = stub.calls[0];
+  assert.equal(url, "http://h/api/v1/logout");
+  assert.equal(init.method, "POST");
+  assert.equal(init.credentials, "omit");
+  assert.deepEqual(init.headers, { Authorization: "Bearer tok", Accept: "application/json" });
+  assert.equal(init.body, undefined);
+});
+
+test("postLogout: 401, 403 y 500 son failed", async () => {
+  for (const status of [401, 403, 500]) {
+    const stub = recordingFetch(() => new Response(JSON.stringify({ message: "Unauthenticated." }), { status }));
+    assert.equal(await c.postLogout("http://h", "tok", stub.fn), "failed");
+  }
+});
+
+test("postLogout: error de red y sin baseUrl son failed (sin llamar a fetch sin baseUrl)", async () => {
+  const boom = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+  assert.equal(await c.postLogout("http://h", "tok", boom), "failed");
+  const stub = recordingFetch(new Response(null, { status: 204 }));
+  assert.equal(await c.postLogout(undefined, "tok", stub.fn), "failed");
+  assert.equal(stub.calls.length, 0);
+});
+
+test("postLogout: tiempo de espera agotado es failed (aborta la petición)", async () => {
+  let aborted = false;
+  const hang = (url, init) =>
+    new Promise((_, reject) => {
+      init.signal.addEventListener("abort", () => {
+        aborted = true;
+        reject(new DOMException("Aborted", "AbortError"));
+      });
+    });
+  assert.equal(await c.postLogout("http://h", "tok", hang, 20), "failed");
+  assert.equal(aborted, true);
+});

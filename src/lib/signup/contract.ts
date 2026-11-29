@@ -207,3 +207,34 @@ export function buildGoogleExchangePayload(
 export function buildGoogleLinkPayload(linkToken: string, password: string): Record<string, unknown> {
   return { link_token: linkToken, password };
 }
+
+// --- Cerrar sesión (google-signin, enmienda A2): POST /logout revoca el token de Sanctum actual ---
+
+// Espera máxima de /logout: pase lo que pase, el cliente cierra la sesión local después
+export const LOGOUT_TIMEOUT_MS = 5000;
+
+// Nunca lanza: "ok" con 204; cualquier otro estado, error de red, tiempo agotado o sin baseUrl → "failed".
+// El token solo viaja en la cabecera Authorization (nunca en la URL ni en registros).
+export async function postLogout(
+  baseUrl: string | undefined,
+  token: string,
+  fetchImpl: FetchLike,
+  timeoutMs: number = LOGOUT_TIMEOUT_MS,
+): Promise<"ok" | "failed"> {
+  if (!baseUrl) return "failed";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(baseUrl.replace(/\/+$/, "") + "/logout", {
+      method: "POST",
+      credentials: "omit",
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      signal: controller.signal,
+    });
+    return res.status === 204 ? "ok" : "failed";
+  } catch {
+    return "failed";
+  } finally {
+    clearTimeout(timer);
+  }
+}

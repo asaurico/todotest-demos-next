@@ -8,6 +8,7 @@ import {
   interpretLink,
   postJson,
   postJsonWith,
+  postLogout as postLogoutWith,
   type ApiOutcome,
   type CompleteOutcome,
   type ExchangeOutcome,
@@ -34,4 +35,9 @@ export function postGoogleLink(linkToken: string, password: string): Promise<Lin
 
 export function postGoogleComplete(payload: Record<string, unknown>): Promise<CompleteOutcome> {
   return postJsonWith(API_BASE_URL, "/register/google/complete", payload, fetchImpl, interpretComplete);
+}
+
+// Cierre de sesión (enmienda A2): revoca el token de Sanctum; nunca lanza
+export function postLogout(token: string): Promise<"ok" | "failed"> {
+  return postLogoutWith(API_BASE_URL, token, fetchImpl);
 }

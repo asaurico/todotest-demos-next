@@ -1,10 +1,18 @@
 "use client";
-// "Sesión iniciada": la sesión de TodoTest solo vive en memoria; cerrar sesión la descarta (sin llamar a /logout)
+// "Sesión iniciada": la sesión de TodoTest solo vive en memoria; cerrar sesión llama a /logout y la descarta
 import type { GoogleSession } from "@/lib/signup/contract";
 import ScreenHeader from "../ScreenHeader";
 import GoogleScreen from "./GoogleScreen";
 
-export default function SignedInView({ session, onLogout }: { session: GoogleSession; onLogout: () => void }) {
+export default function SignedInView({
+  session,
+  pending,
+  onLogout,
+}: {
+  session: GoogleSession;
+  pending: boolean;
+  onLogout: () => void;
+}) {
   return (
     <GoogleScreen>
       <ScreenHeader title="Sesión iniciada" />
@@ -13,7 +21,8 @@ export default function SignedInView({ session, onLogout }: { session: GoogleSes
         <button
           type="button"
           onClick={onLogout}
-          className="mt-4 rounded-full bg-zinc-700 px-6 py-2 text-sm font-semibold text-white hover:bg-zinc-800"
+          disabled={pending}
+          className="mt-4 rounded-full bg-zinc-700 px-6 py-2 text-sm font-semibold text-white hover:bg-zinc-800 disabled:cursor-wait disabled:opacity-60"
         >
           Cerrar sesión
         </button>

@@ -3,7 +3,7 @@
 // Las pantallas cambian en el sitio, sin cambiar de ruta: ningún token llega a la URL ni al almacenamiento.
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
-import { postGoogleComplete, postGoogleExchange, postGoogleLink } from "@/lib/signup/api";
+import { postGoogleComplete, postGoogleExchange, postGoogleLink, postLogout } from "@/lib/signup/api";
 import {
   afterComplete,
   afterExchange,
@@ -89,10 +89,18 @@ export default function GoogleFlow({ site, children }: { site: Country; children
     setState(restartGoogleFlow());
   };
 
-  // Cerrar sesión: borra la sesión de memoria y vuelve al inicio (sin llamar a /logout)
+  // Cerrar sesión (enmienda A2): POST /logout con el token y, sea cual sea el resultado
+  // (204, 401, 403, 5xx, red o tiempo agotado), borra la sesión de memoria y vuelve al inicio sin mostrar error
   const logout = () => {
-    setState(restartGoogleFlow());
-    router.push("/");
+    if (state.view !== "signedIn") return;
+    const token = state.session.token;
+    return guarded(
+      () => postLogout(token),
+      () => {
+        setState(restartGoogleFlow());
+        router.push("/");
+      },
+    );
   };
 
   if (state.view === "link") {
@@ -102,7 +110,7 @@ export default function GoogleFlow({ site, children }: { site: Country; children
     return <GoogleCompleteScreen site={site} state={state} pending={pending} onSubmit={complete} onBack={back} />;
   }
   if (state.view === "signedIn") {
-    return <SignedInView session={state.session} onLogout={logout} />;
+    return <SignedInView session={state.session} pending={pending} onLogout={logout} />;
   }
   return (
     <GoogleFlowContext.Provider value={{ exchange, pending, notice: state.notice }}>{children}</GoogleFlowContext.Provider>

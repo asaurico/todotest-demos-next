@@ -2,7 +2,8 @@
 // (contratos congelados: multi-country-signup §5.2, §5.3, §12.4; cl-us-email-signup §5, §13;
 // email-signup-permiso-step2 §5: el permiso solo se valida en el registro final;
 // email-signup-final-validation: sin /register/email/validate, el registro es la única validación;
-// google-signin: /register/google, /register/google/link y /register/google/complete con el contrato congelado en M2).
+// google-signin: /register/google, /register/google/link y /register/google/complete con el contrato congelado en M2,
+// y POST /logout (enmienda A2)).
 // Sin dependencias: solo node:http y node:crypto. Nunca registra cuerpos ni tokens (datos personales).
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -13,6 +14,7 @@ const REGISTER_PATH = `${BASE}/register/email`;
 const GOOGLE_PATH = `${BASE}/register/google`;
 const GOOGLE_LINK_PATH = `${BASE}/register/google/link`;
 const GOOGLE_COMPLETE_PATH = `${BASE}/register/google/complete`;
+const LOGOUT_PATH = `${BASE}/logout`;
 
 // Límites por IP y ruta en ventana deslizante de 60 s (spec §12.4 y §13 A2); MOCK_RATE_LIMIT para los e2e
 const RATE_LIMIT = Number(process.env.MOCK_RATE_LIMIT ?? 20);
@@ -21,6 +23,7 @@ const LIMITS = {
   [GOOGLE_PATH]: RATE_LIMIT,
   [GOOGLE_LINK_PATH]: RATE_LIMIT,
   [GOOGLE_COMPLETE_PATH]: RATE_LIMIT,
+  [LOGOUT_PATH]: RATE_LIMIT,
 };
 const hits = new Map();
 
@@ -36,7 +39,7 @@ function throttled(path, ip) {
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Accept",
+  "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization",
 };
 
 function send(res, status, body) {
@@ -227,8 +230,22 @@ function isPendingToken(value) {
   return typeof value === "string" && value.length === 64;
 }
 
+// Tokens de sesión emitidos por el mock (válidos hasta POST /logout)
+const sessions = new Set();
+
 function session(id) {
-  return { id, token: `mock-session-${id}-${randomBytes(8).toString("hex")}` };
+  const token = `mock-session-${id}-${randomBytes(8).toString("hex")}`;
+  sessions.add(token);
+  return { id, token };
+}
+
+// POST /logout (enmienda A2, como Laravel real): Bearer válido → 204 sin cuerpo y revoca solo ese token;
+// sin cabecera, token desconocido o ya revocado → 401 {code: 13}
+function handleLogout(_body, req) {
+  const match = /^Bearer (.+)$/.exec(req.headers.authorization ?? "");
+  if (!match || !sessions.has(match[1])) return [401, { code: 13, message: "No autenticado" }];
+  sessions.delete(match[1]);
+  return [204, undefined];
 }
 
 // Payload de un JWT SIN verificar (solo mock); null si no tiene forma de JWT o no decodifica
@@ -375,6 +392,7 @@ const HANDLERS = {
   [GOOGLE_PATH]: handleGoogleExchange,
   [GOOGLE_LINK_PATH]: handleGoogleLink,
   [GOOGLE_COMPLETE_PATH]: handleGoogleComplete,
+  [LOGOUT_PATH]: handleLogout,
 };
 
 const server = createServer((req, res) => {
@@ -400,7 +418,7 @@ const server = createServer((req, res) => {
       body = {};
     }
     if (typeof body !== "object" || body === null) body = {};
-    const [status, payload] = HANDLERS[path](body);
+    const [status, payload] = HANDLERS[path](body, req);
     done(status, payload);
   });
 });
