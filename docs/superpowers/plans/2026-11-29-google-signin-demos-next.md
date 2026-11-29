@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: ALIGNED (M2, WORKER PLAN ALIGNMENT, 2026-11-29: backend contract texts and shapes frozen; see `/home/asauric/workspace/projects/todotest-orchestrator/docs/features/google-signin/status.md`, Decisions M2). Plan f883391 accepted, including the stateful JWT mock mode and the optional `platform` parameter. Not approved for implementation. Code changes, package installs and spikes are allowed only after the M3 approval relayed by `orchestrator`.
+Status: ALIGNED (M2, WORKER PLAN ALIGNMENT, 2026-11-29: backend contract texts, shapes and link/complete validation order frozen; see `/home/asauric/workspace/projects/todotest-orchestrator/docs/features/google-signin/status.md`, Decisions M2). Plan f883391 accepted, including the stateful JWT mock mode and the optional `platform` parameter. Not approved for implementation. Code changes, package installs and spikes are allowed only after the M3 approval relayed by `orchestrator`.
 
 Tasks:
 - D1: Tasks 1–7.
@@ -375,12 +375,18 @@ export function ConsentCard(p: { consent: ConsentTexts; legon: boolean; pubon?: 
 - Exchange validation:
   - `site` missing, non-string or not in es/cl/fl → 422 with **only** `site: ["Site desconocido."]`.
   - Else `id_token` blank → 422 `id_token`, and `platform` not in web/android/ios → 422 `platform: ["Plataforma desconocida."]`, both in the same body.
-- Link: unknown/expired/used token → 410 first; then `password` blank → 422 `password`.
-- Complete order:
-  1. Token unknown/expired/used, or purpose ≠ register → 410 `GOO-004`, before any field check.
-  2. Invalid `site` → only `site: ["Site desconocido."]`.
-  3. `site` ≠ pending row's site → only `site: ["El site no coincide con el del registro iniciado."]`. The mock returns no field errors in this case; to be confirmed against the backend at D1/I1.
-  4. Field rules.
+- Link order (frozen at M2):
+  1. `link_token` missing, non-string or not 64 characters → 422 with only `link_token: ["El campo link token es obligatorio."]`. Laravel default text, not frozen.
+  2. Well-formed token without a valid pending row (unknown/expired/used, or purpose ≠ link) → 410 `GOO-004`.
+  3. `password` missing → 422 `password`.
+  4. Wrong password → 401 `GOO-003` (5th failure deletes the row).
+- Complete order (frozen at M2; site-mismatch behaviour confirmed by backend):
+  1. `registration_token` missing, non-string or not 64 characters → 422 with only `registration_token: ["El campo registration token es obligatorio."]`. Laravel default text, not frozen. The client shows it in the generic alert, since there is no visible field.
+  2. Well-formed token without a valid pending row (unknown/expired/used, or purpose ≠ register) → 410 `GOO-004`, before any field check.
+  3. Invalid or non-string `site` → 422 with only `site: ["Site desconocido."]`.
+  4. `site` ≠ pending row's site → 422 with only `site: ["El site no coincide con el del registro iniciado."]`. No field errors.
+  5. Field rules.
+- The fixed scenario keys are exchange `id_token` values, so any length is fine. Every `link_token`/`registration_token` the mock issues is 64 characters.
 - All `{code, message}` bodies and the 429 body exactly as in "Frozen contract (M2)".
 - `expires_at`: `new Date(Date.now()+ttl).toISOString()` (ends in `Z`). Tokens: `randomBytes(32).toString("hex")` (64 chars).
 - Outcome A (fixed key or stateful) deletes any pending row for that `sub`. The stored `name` is truncated to 100 characters (`slice(0,100)`), and the 202 `name` echoes it.
@@ -400,7 +406,12 @@ export function ConsentCard(p: { consent: ConsentTexts; legon: boolean; pubon?: 
   - exchange of every scenario key, with each `{code, message}` body exactly as in the frozen table;
   - 202 bodies: `expires_at` matches `/Z$/` and the token length is 64;
   - exchange with `site: 3` and an empty `id_token` → 422 with only `site`; `platform:"tv"` → `Plataforma desconocida.`;
-  - complete with a consumed token **and** empty fields → 410 (not 422); complete with site mismatch → the frozen mismatch message;
+  - complete with a consumed token **and** empty fields → 410 (not 422);
+  - complete/link with a missing token, a non-string token, or a 63-character token → 422 with only `registration_token` / `link_token`;
+  - a well-formed 64-character token that is unknown → 410;
+  - link with a valid token and no password → 422 `password`, and the attempt counter is unchanged;
+  - complete with a valid token, `site:"xx"` and empty fields → only `Site desconocido.`;
+  - complete with a valid token, a mismatched site and empty fields → only the frozen mismatch message (no field errors);
   - `mock-google-new` pending, then the stateful flow that ends in A for the same `sub` deletes the pending row (old token → 410);
   - a 150-character JWT `name` → 202 `name` has length 100;
   - flood a Google route past `MOCK_RATE_LIMIT` → 429 `{message:"Too Many Attempts."}`;
