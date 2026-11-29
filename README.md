@@ -59,6 +59,30 @@ Nunca uses una URL de producción o de test. La variable se incrusta en el build
 | `mock-taken@…` | 422 `email` |
 | `mock-permiso@…` (es, cl, fl) | 422 `permiso` ("Permiso desconocido.") |
 
+Variables: `MOCK_API_PORT` (8001), `MOCK_RATE_LIMIT` (20 peticiones/min por IP y ruta), `MOCK_GOOGLE_TTL_MS` (900000 = 15 min, validez de `link_token`/`registration_token`).
+
+#### Google (google-signin)
+
+`POST /register/google`, `POST /register/google/link` y `POST /register/google/complete` siguen el contrato congelado en M2: textos `{code, message}` `GOO-001`…`GOO-500`, 202 con `next` (`link` | `complete`), tokens temporales de 64 caracteres, de un solo uso y con caducidad. Un nuevo intercambio para el mismo `sub` invalida el token anterior (410). El mock **nunca verifica** el ID token.
+
+Escenarios fijos por valor exacto de `id_token`:
+
+| `id_token` | Intercambio | Después |
+|---|---|---|
+| `mock-google-linked` | 200 `{id: 9001, token}` | — |
+| `mock-google-link` | 202 `link` (`mock-link@example.com`) | contraseña `mock-password1` → 200 `{id: 9002}`; otra → 401 `GOO-003`; 5 fallos → 410 |
+| `mock-google-link-conflict` | 202 `link` | contraseña correcta → 409 `GOO-005` |
+| `mock-google-link-expiring` | 202 `link`, caduca en 2 s | → 410 |
+| `mock-google-new` | 202 `complete` (`mock-new@example.com`, nombre "Usuario Mock") | válido → 201 `{id: 9003}`; reutilizado → 410 |
+| `mock-google-new-noname` | 202 `complete` con `name: null` | es exige `nombre` |
+| `mock-google-new-conflict` | 202 `complete` | válido → 409 `GOO-006` |
+| `mock-google-new-expiring` | 202 `complete`, caduca en 2 s | → 410 |
+| `mock-google-unverified` | 403 `GOO-002` | — |
+| `mock-google-429` / `mock-google-500` | 429 / 500 `GOO-500` | — |
+| cualquier otro texto | 401 `GOO-001` | — |
+
+Modo con estado (un JWT real de Google, decodificado **sin verificar**): `sub` vinculado → 200; email (sin distinguir mayúsculas) creado antes con `POST /register/email` en este proceso → 202 `link` con la contraseña de ese registro; si no → 202 `complete` (al completarlo, el siguiente intercambio da 200). `email_verified` distinto de `true` → 403. El estado se pierde al reiniciar el mock.
+
 ### Tests
 
 `npm test` ejecuta los tests unitarios del contrato (`tests/*.test.mjs`) con el runner nativo de Node (requiere Node ≥ 22.18).
