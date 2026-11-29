@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: PLANNED (M1-D, WORKER PLAN, 2026-11-29). Not approved for implementation. Code changes, package installs and spikes are allowed only after the M3 approval relayed by `orchestrator`.
+Status: ALIGNED (M2, WORKER PLAN ALIGNMENT, 2026-11-29: backend contract texts and shapes frozen; see `/home/asauric/workspace/projects/todotest-orchestrator/docs/features/google-signin/status.md`, Decisions M2). Plan f883391 accepted, including the stateful JWT mock mode and the optional `platform` parameter. Not approved for implementation. Code changes, package installs and spikes are allowed only after the M3 approval relayed by `orchestrator`.
 
 Tasks:
 - D1: Tasks 1–7.
@@ -89,9 +89,35 @@ Branch: `feature/google-signin` (from `feature/email-signup-final-validation` @ 
 - No fake-Google code in `src/`. The GIS stub lives only in `e2e/`.
 - The email sign-up behaviour and markup (field ids, texts) stay identical. Existing unit tests stay green without edits.
 - User-facing texts are Spanish (`lang="es"` on the screens). Code comments are Spanish.
-- Error message texts:
-  - The client shows the backend `message` when it is a non-empty string, otherwise a fallback.
-  - The fallbacks and the mock messages are **placeholders until M2** (backend OpenAPI freeze). They are prefixed in code by the comment `// M2: texto provisional`.
+- Error message texts (frozen at M2):
+  - The client shows the backend `message` when it is a non-empty string. Otherwise it shows the frozen text of that code (`GOOGLE_FALLBACK_MESSAGES`).
+  - The mock returns exactly these `{code, message}` bodies (see "Frozen contract (M2)").
+  - Laravel default 422 texts (required etc.) are not frozen. The client renders whatever field messages arrive.
+
+## Frozen contract (M2)
+
+| Code | HTTP | `message` |
+|---|---|---|
+| `GOO-001` | 401 | `No se ha podido verificar la cuenta de Google` |
+| `GOO-002` | 403 | `La cuenta de Google no tiene un email verificado` |
+| `GOO-003` | 401 | `Contraseña incorrecta` |
+| `GOO-004` | 410 | `La solicitud ha caducado. Vuelve a continuar con Google` |
+| `GOO-005` | 409 | `Esta cuenta ya está vinculada a otra cuenta de Google` |
+| `GOO-006` | 409 | `Ya existe una cuenta con este email. Vuelve a continuar con Google` |
+| `GOO-500` | 500 | `Error interno` |
+
+- 429 on the Google routes: `{message:"Too Many Attempts."}`.
+- 422 bodies use the `register/email` FormValidationError shape `{message, errors}`:
+  - Invalid or non-string `site` (exchange and complete) → **only** `errors.site: ["Site desconocido."]`.
+  - Invalid `platform` → `errors.platform: ["Plataforma desconocida."]`.
+  - Complete with a `site` different from the pending row's → `errors.site: ["El site no coincide con el del registro iniciado."]`.
+- 200 `{id, token}` (exchange A, link). Complete → 201 `{id, token}`.
+- 202 bodies:
+  - `{next:"link", link_token, expires_at, email}`
+  - `{next:"complete", registration_token, expires_at, email, name|null}`
+  - `expires_at` is ISO-8601 UTC ending in `Z`. Pending tokens are 64 characters.
+- Complete checks the token first: 410 `GOO-004` takes precedence over 422 field errors.
+- Outcome A deletes any pending row for that `sub`. The Google name is truncated to 100 characters when stored.
 
 ## Final names (for demos-react to mirror)
 
@@ -106,7 +132,7 @@ Shared pure modules (mirror byte-identically, as in previous features):
 | `src/lib/signup/google-flow.ts` (new) | types `GoogleFlowState`, `AccessNotice`; `initialGoogleFlow`, `afterExchange`, `afterLink`, `afterComplete`, `restartGoogleFlow`; const `GOOGLE_FALLBACK_MESSAGES` |
 | `scripts/mock-api.mjs` | 3 Google routes + scenario keys below |
 
-Platform note for demos-react: the builders take no platform argument and always send `"web"`. demos-react needs `"android"`. Proposal for M2: add an optional last parameter `platform = GOOGLE_PLATFORM_WEB` to `buildGoogleExchangePayload` and to the three completion builders, so the copies stay byte-identical. This plan implements that parameter.
+Platform (accepted at M2): `buildGoogleExchangePayload` and the three completion builders take an optional last parameter `platform = GOOGLE_PLATFORM_WEB`, so the demos-react copies stay byte-identical while sending `"android"`.
 
 Mock scenario keys:
 - The exchange scenario is chosen by the exact `id_token` value. In the browser, the GIS stub's `credential` carries it.
@@ -242,7 +268,7 @@ export function buildEsGoogleCompletePayload(d: EsGoogleCompleteData, registrati
     - `name:""` → `name:null`.
     - `(202,{next:"other"})` → generic.
   - `interpretExchange: 403 unverified con mensaje; 401/422/429/500 genéricos`.
-  - `interpretLink: 401 wrongPassword, 409 y 410 restart con message, 422 fields, 200 session`.
+  - `interpretLink: 401 wrongPassword, 409 y 410 restart con message, 422 fields, 200 session`. Use the frozen bodies, e.g. `(410,{code:"GOO-004",message:"La solicitud ha caducado. Vuelve a continuar con Google"})` → `{kind:"restart",message:"La solicitud ha caducado. Vuelve a continuar con Google"}`, and `(401,{code:"GOO-003",message:"Contraseña incorrecta"})` → `{kind:"wrongPassword",message:"Contraseña incorrecta"}`.
   - `interpretComplete: 201 session, 200 genérico, 410/409 restart, 422 fields, 422 malformado genérico`.
   - `buildGoogleExchangePayload` → deepEqual `{id_token:"T",site:"cl",platform:"web"}`, and with `"android"` → `platform:"android"`.
   - `buildGoogleLinkPayload` → `{link_token:"L",password:"p"}`.
@@ -284,11 +310,12 @@ export function restartGoogleFlow(): GoogleFlowState; // access without notice (
 export const GOOGLE_FALLBACK_MESSAGES: { restart: string; unverified: string; wrongPassword: string; generic: string };
 ```
 
-Fallback texts (`// M2: texto provisional`):
-- restart: "La sesión con Google ha caducado o ya no es válida. Vuelve a continuar con Google."
-- unverified: "Tu cuenta de Google no tiene un email verificado. Regístrate o inicia sesión con tu email."
-- wrongPassword: "La contraseña no es correcta."
+Fallback texts (frozen M2 texts, used only when the body has no `message`):
+- restart: `GOO-004` "La solicitud ha caducado. Vuelve a continuar con Google". A 409 normally carries its own `GOO-005`/`GOO-006` message.
+- unverified: `GOO-002` "La cuenta de Google no tiene un email verificado".
+- wrongPassword: `GOO-003` "Contraseña incorrecta".
 - generic: the existing `GenericAlert` text "No se ha podido completar la operación. Inténtalo de nuevo en unos minutos."
+- Separate client hint, not a contract text: for an `unverified` notice, `GoogleSignInButton` adds the line "Puedes registrarte o iniciar sesión con tu email." (design §8: suggest email login/registration).
 
 - [ ] **Step 1: Write failing tests:**
   - `afterExchange`:
@@ -345,12 +372,20 @@ export function ConsentCard(p: { consent: ConsentTexts; legon: boolean; pubon?: 
 
 **Interfaces:**
 - Produces the routes and scenario keys in "Final names".
-- Exchange validation: `id_token` blank → 422 `id_token`; `site` not in es/cl/fl → 422 `site`; `platform` not in web/android/ios → 422 `platform`.
-- Link body validation: `password` blank → 422 `password`.
-- Complete: pending `site` ≠ body `site` → 422 `site`.
+- Exchange validation:
+  - `site` missing, non-string or not in es/cl/fl → 422 with **only** `site: ["Site desconocido."]`.
+  - Else `id_token` blank → 422 `id_token`, and `platform` not in web/android/ios → 422 `platform: ["Plataforma desconocida."]`, both in the same body.
+- Link: unknown/expired/used token → 410 first; then `password` blank → 422 `password`.
+- Complete order:
+  1. Token unknown/expired/used, or purpose ≠ register → 410 `GOO-004`, before any field check.
+  2. Invalid `site` → only `site: ["Site desconocido."]`.
+  3. `site` ≠ pending row's site → only `site: ["El site no coincide con el del registro iniciado."]`. The mock returns no field errors in this case; to be confirmed against the backend at D1/I1.
+  4. Field rules.
+- All `{code, message}` bodies and the 429 body exactly as in "Frozen contract (M2)".
+- `expires_at`: `new Date(Date.now()+ttl).toISOString()` (ends in `Z`). Tokens: `randomBytes(32).toString("hex")` (64 chars).
+- Outcome A (fixed key or stateful) deletes any pending row for that `sub`. The stored `name` is truncated to 100 characters (`slice(0,100)`), and the 202 `name` echoes it.
 - Completion field rules reuse a new `completeFieldErrors(site, b, askNombre)`, factored from today's `fieldErrors`/`permisoErrors`. The email rules keep their exact messages.
 - es: `fnace`, `cp` required; `profesional` boolean; `pubon` boolean; `nombre` required only when the pending row has `name: null`. fl: `tel` with `+`. All sites: `permiso` and `legon === true`.
-- Placeholder messages for the `GOO-*` codes are marked `// M2: texto provisional`.
 
 - [ ] **Step 1:** Implement:
   - pending `Map` keyed by token, plus a `subIndex` `Map` from `sub` to token (replace on re-exchange);
@@ -362,7 +397,13 @@ export function ConsentCard(p: { consent: ConsentTexts; legon: boolean; pubon?: 
   - the 3 paths added to `LIMITS`.
   - No request bodies or tokens are logged; only `METHOD path → status`, as today.
 - [ ] **Step 2:** Start `MOCK_API_PORT=8011 npm run mock:api` and run curl checks. Record each status:
-  - exchange of every scenario key;
+  - exchange of every scenario key, with each `{code, message}` body exactly as in the frozen table;
+  - 202 bodies: `expires_at` matches `/Z$/` and the token length is 64;
+  - exchange with `site: 3` and an empty `id_token` → 422 with only `site`; `platform:"tv"` → `Plataforma desconocida.`;
+  - complete with a consumed token **and** empty fields → 410 (not 422); complete with site mismatch → the frozen mismatch message;
+  - `mock-google-new` pending, then the stateful flow that ends in A for the same `sub` deletes the pending row (old token → 410);
+  - a 150-character JWT `name` → 202 `name` has length 100;
+  - flood a Google route past `MOCK_RATE_LIMIT` → 429 `{message:"Too Many Attempts."}`;
   - link wrong ×5 then correct → 401×4, 401, 410;
   - complete valid → 201, reuse → 410;
   - re-exchange `mock-google-new` then complete with the first token → 410;
@@ -472,15 +513,15 @@ Tests (each ends with `assertNoTokenLeak`):
   - `button on es, cl and fl` (C-AC1).
   - `cancel does nothing`: `__cancel__` → no request to `/register/google`, no alert.
   - `linked goes to signed-in`: `mock-google-linked` → "Sesión iniciada", "Usuario n.º 9001"; "Cerrar sesión" → `/`.
-  - `unverified shows suggestion`: 403 notice.
+  - `unverified shows suggestion`: 403 notice with the text "La cuenta de Google no tiene un email verificado" plus the hint "Puedes registrarte o iniciar sesión con tu email."
   - `generic errors`: `mock-google-429`, `mock-google-500` and unknown id → generic notice; button still usable.
   - `exchange body`: request JSON deepEqual `{id_token:"mock-google-new", site:"<site>", platform:"web"}`.
   - The missing-client-ID case (button disabled) is not an e2e test, because it needs a second build. It is manual check M1 (Step 5).
 - `google-link.spec.ts` (`mock-google-link`, es):
   - Shows the email.
-  - Wrong password → inline error under `#password`, the same `link_token` is reused on retry (request body compare).
+  - Wrong password → inline error "Contraseña incorrecta" under `#password`, the same `link_token` is reused on retry (request body compare).
   - Correct `mock-password1` → signed in 9002.
-  - `mock-google-link-conflict` → access + restart notice.
+  - `mock-google-link-conflict` → access + restart notice (the frozen text of the code: `GOO-004`, `GOO-005` or `GOO-006`).
   - 5 wrong attempts → 6th → access + restart notice.
   - `restart after replaced token` (RF1): from the link screen, `page.request.post` the exchange with the same `id_token` → submit → access + restart notice.
   - `expired token` (RF4): `mock-google-link-expiring`, wait 2.5 s, submit → restart notice.
@@ -534,7 +575,7 @@ Only after B1, D1 and U1, and only when orchestrator authorizes it.
 - GIS iframe button styling cannot match the existing pill buttons exactly (pill + outline + width 240 is the closest).
 - FedCM / third-party-cookie behaviour in WSL browsers. Only relevant for I1.
 - Calling `google.accounts.id.initialize` more than once logs a GIS warning, hence the once-per-load flag. Behaviour after client-side navigation away and back is covered by the `onReady` remount (RF5 e2e only with the stub; real GIS is verified in I1).
-- Message texts are placeholders until M2. Changing them touches the mock and `GOOGLE_FALLBACK_MESSAGES` only.
+- The texts frozen at M2 are duplicated in the mock and in `GOOGLE_FALLBACK_MESSAGES`. Any later change must be applied to both.
 - The `@playwright/test` version must match the cached chromium. Otherwise a browser download (~150 MB) is needed.
 - The e2e `next build` overwrites `.next` with e2e env values. Run `npm run build` again before any manual `next start` check.
 - Refactoring the field components could change the email flow. Guarded by the HTML diff (Task 3) and the email e2e spec.
@@ -544,7 +585,7 @@ Only after B1, D1 and U1, and only when orchestrator authorizes it.
 ## Contract position
 
 - Consumer of design §7.4 as approved. No contract change proposed.
-- Proposals for M2:
+- M2 outcome: platform parameter accepted; texts frozen. Earlier proposals, for reference:
   - Optional `platform` parameter in the shared builders, for byte-identical demos-react copies.
   - Clients display the backend `message` for `GOO-002/003/004/005/006`, so M2 must freeze those texts.
 
