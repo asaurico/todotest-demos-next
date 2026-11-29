@@ -56,7 +56,7 @@ export async function assertNoTokenLeak(page: Page, tokens: Iterable<string>) {
 }
 
 // ID token que devolverá el botón del stub (antes de navegar)
-export async function useCredential(page: Page, credential: string) {
+export async function presetCredential(page: Page, credential: string) {
   await page.addInitScript((c) => {
     (window as unknown as { __gisCredential: string }).__gisCredential = c;
   }, credential);
@@ -78,4 +78,9 @@ export function unsignedJwt(claims: Record<string, unknown>): string {
 // Pulsa el botón de Google del stub en la pantalla "Acceso" del país
 export async function continueWithGoogle(page: Page) {
   await page.getByTestId("gis-button").click();
+}
+
+// Aviso de la app (role="alert"), sin el anunciador de rutas de Next (#__next-route-announcer__, también role="alert")
+export function notice(page: Page) {
+  return page.locator('[role="alert"]:not(#__next-route-announcer__)');
 }
