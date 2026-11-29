@@ -1,5 +1,5 @@
 // Núcleo del contrato de registro por email compartido por todos los países
-// (consumidor de /register/email, la única validación) de las tres llamadas de Google (google-signin) y del inicio de sesión por email con recuperación (demos-email-login).
+// (consumidor de /register/email, la única validación), de las tres llamadas de Google (google-signin) y del inicio de sesión por email con recuperación (demos-email-login).
 // Módulo puro y sin imports: se testea con `node --test` (eliminación nativa de tipos).
 
 export type FieldErrorMap = Record<string, string[]>;
