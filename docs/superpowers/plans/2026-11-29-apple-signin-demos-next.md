@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: PLANNED (M1-D, WORKER PLAN, 2026-11-29). Not approved for implementation. Code changes are allowed only after the M3 approval relayed by `orchestrator`.
+Status: ALIGNED (M2, WORKER PLAN ALIGNMENT, 2026-11-29: Apple contract frozen by backend; names frozen for demos-react; see `/home/asauric/workspace/projects/todotest-orchestrator/docs/features/apple-signin/status.md`, Decisions M2). Not approved for implementation. Code changes are allowed only after the M3 approval relayed by `orchestrator`.
 
 Tasks: D1 (Tasks 1–4). This plan has no I1 task; demos-next is not part of Apple integration.
 
@@ -64,9 +64,16 @@ Branch: `feature/apple-signin` (from `feature/google-signin` @ c09ac17).
   - `/register/apple/link` and `/register/apple/complete`: same validation order as their Google counterparts, with `APL-*` codes.
   - A pending token is bound to its provider. Using it on the other provider's endpoint → 410 with the code of the endpoint called.
 - The mock does **not** check the nonce cryptographically. It only enforces its presence and type (missing, non-string or blank → 422 `errors.nonce`).
-- `APL-*` texts are **placeholders until M2** and marked `// M2: texto provisional` in the mock and in `google-flow.ts`.
+- M2 decisions (frozen, from `status.md`):
+  - `name`:
+    - `null` = absent; whitespace-only → null; more than 100 characters → truncated, not 422.
+    - Non-string (number, object, boolean) → 422 `errors.name`.
+    - The 202 `complete` `name` is the effective pending name, including a kept previous name.
+  - A cross-provider call returns 410 with the called endpoint's code and does **not** consume the token (no `failed_attempts` change). The token stays valid on its own provider.
+  - Exchange order: site only → `id_token`/`nonce`/`platform`/`name` field errors together → token.
+- `APL-*` texts are **frozen at M2**: the backend contract matches the table exactly. The `// M2: texto provisional` markers are not used.
 
-  | Code | HTTP | Placeholder `message` |
+  | Code | HTTP | Frozen `message` |
   |---|---|---|
   | `APL-001` | 401 | `No se ha podido verificar la cuenta de Apple` |
   | `APL-002` | 403 | `La cuenta de Apple no tiene un email verificado` |
@@ -76,7 +83,7 @@ Branch: `feature/apple-signin` (from `feature/google-signin` @ c09ac17).
   | `APL-006` | 409 | `Ya existe una cuenta con este email. Vuelve a continuar con Apple` |
   | `APL-500` | 500 | `Error interno` |
 
-- Placeholder 422 texts (Laravel default style, not frozen):
+- 422 texts for `nonce`/`name` are Laravel defaults and not frozen (M2), so these placeholders stay:
   - `nonce`: "El campo nonce es obligatorio."
   - `name` non-string: "El campo name debe ser una cadena de texto."
 - No tokens or nonces are logged. Code comments are in Spanish.
@@ -174,7 +181,7 @@ export function appleDisplayName(givenName?: string | null, familyName?: string 
 - Consumes: `SocialProvider` (type-only import from `./contract`).
 - Produces: `SOCIAL_FALLBACK_MESSAGES`, `SocialFlowState`, `initialSocialFlow`, `restartSocialFlow`, and an optional last `provider` parameter on `afterExchange`, `afterLink` and `afterComplete`. The default is `"google"`.
 - `GOOGLE_FALLBACK_MESSAGES` must remain the same object as `SOCIAL_FALLBACK_MESSAGES.google` with identical values.
-- Apple fallbacks (`// M2: texto provisional`): restart = `APL-004` text, unverified = `APL-002` text, wrongPassword = "Contraseña incorrecta", generic = the same generic text as Google.
+- Apple fallbacks (frozen M2 texts): restart = `APL-004` text, unverified = `APL-002` text, wrongPassword = "Contraseña incorrecta", generic = the same generic text as Google.
 
 - [ ] **Step 1: Write failing tests** (append):
   - `SOCIAL_FALLBACK_MESSAGES.google es GOOGLE_FALLBACK_MESSAGES` (`assert.equal` identity) and the apple entry deepEqual to the four texts above.
@@ -222,7 +229,10 @@ export function appleDisplayName(givenName?: string | null, familyName?: string 
     - every `mock-apple-*` outcome with the exact `{code, message}` body from the placeholder table;
     - 202 bodies: `expires_at` ending in `Z`, 64-character tokens;
     - `mock-apple-new` with body `name:"  Ana  "` → `name:"Ana"`;
-    - with a 150-character name → length 100.
+    - with a 150-character name → length 100;
+    - `name:"   "` → `name:null`;
+    - `name:null` → treated as absent;
+    - `name:true` and `name:{}` → 422 `name`.
   - Validation:
     - `{site: 3}` without nonce → only `site`;
     - valid site, no nonce, `name: 5`, `platform: "tv"` → 422 with `nonce`, `name` and `platform` together;
@@ -234,7 +244,8 @@ export function appleDisplayName(givenName?: string | null, familyName?: string 
   - **RF2** `cross-provider token → 410`:
     - a Google registration token on `/register/apple/complete` → `APL-004`, and an Apple one on `/register/google/complete` → `GOO-004`;
     - the same for link tokens;
-    - afterwards each token still works on its own provider. The cross call must not consume it; if it does, that is a ruling to raise with orchestrator, since spec §7.3 only says 410.
+    - afterwards each token still works on its own provider. The cross call must not consume it (frozen at M2).
+    - A link token's `failed_attempts` is unchanged by cross calls: after 4 cross calls plus 4 wrong passwords on its own endpoint, the correct password still gives 200.
   - Link/complete validation order mirrors Google with `APL` codes: malformed token → 422 only that token field; unknown 64-character token → 410; link without password → 422; wrong ×4 → 401 `APL-003`; correct → 200; 5 failures → 410; conflict 409 `APL-005`; complete site mismatch → only the mismatch message; conflict 409 `APL-006`; `-expiring` → 410.
   - Stateful Apple JWT:
     - new → 202 complete with the body name → 201 → again → 200;
@@ -279,17 +290,18 @@ export function appleDisplayName(givenName?: string | null, familyName?: string 
 ## Risks
 
 - **Byte-identical copies:** demos-react must re-copy `contract.ts`, `google-flow.ts` and `mock-api.mjs`. Its Google code keeps compiling because every existing export is unchanged.
-- **Cross-provider token consumption:** spec §7.3 says 410 but not whether the token stays valid on its own provider. The mock keeps it valid (no deletion on a cross call). If the backend deletes it, the mock must match; flagged for M2.
-- **Placeholder `APL-*` and 422 texts:** changing them at M2 touches the mock and `SOCIAL_FALLBACK_MESSAGES.apple` only.
+- **Frozen `APL-*` texts:** they are duplicated in the mock and in `SOCIAL_FALLBACK_MESSAGES.apple`. Any later change must be applied to both. The `nonce`/`name` 422 texts remain unfrozen placeholders.
 - **Misleading file name:** `google-flow.ts` now serves Apple too. This is documented, and a rename would break the constraints above. It can be done later with demos-react in lockstep if wanted.
 - **Nonce never verified by the mock:** device tests against the mock cannot catch a wrong nonce hash. Only the backend and I1 can.
 
 ## Contract position
 
-- Consumer of spec §7.4. Proposals for M2:
-  - freeze the `APL-*` texts (placeholders above) and the `nonce`/`name` 422 texts;
-  - decide cross-provider token consumption (the mock keeps the token);
-  - confirm a `null` `name` is accepted as absent (the mock accepts it).
+- Consumer of spec §7.4 as frozen at M2. M2 outcome:
+  - `APL-*` texts frozen, equal to the table above;
+  - cross-provider calls do not consume the token;
+  - `name` rules as listed in the Global Constraints;
+  - `nonce`/`name` 422 texts not frozen.
+- Final names frozen for demos-react.
 
 ## Estimated effort
 
