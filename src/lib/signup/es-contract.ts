@@ -47,3 +47,45 @@ export function buildRegisterPayload(d: EsSignupData): Record<string, unknown> {
     pubon: d.pubon,
   };
 }
+
+// --- Google (google-signin): "Completa el registro" de España (sin email ni contraseñas) ---
+export type EsGoogleCompleteData = {
+  nombre: string;
+  fnace: string;
+  cp: string;
+  profesional: boolean;
+  permiso: string;
+  legon: boolean;
+  pubon: boolean;
+};
+
+export const EMPTY_ES_GOOGLE_COMPLETE: EsGoogleCompleteData = {
+  nombre: "",
+  fnace: "",
+  cp: "",
+  profesional: false,
+  permiso: "",
+  legon: false,
+  pubon: false,
+};
+
+// `nombre` solo se envía cuando Google no lo dio (askNombre); nunca email ni contraseñas
+export function buildEsGoogleCompletePayload(
+  d: EsGoogleCompleteData,
+  registrationToken: string,
+  askNombre: boolean,
+  platform: string = "web",
+): Record<string, unknown> {
+  return {
+    registration_token: registrationToken,
+    site: "es",
+    platform,
+    ...(askNombre ? { nombre: d.nombre } : {}),
+    fnace: d.fnace,
+    cp: d.cp,
+    profesional: d.profesional,
+    permiso: d.permiso,
+    legon: d.legon,
+    pubon: d.pubon,
+  };
+}

@@ -50,3 +50,39 @@ test("buildRegisterPayload incluye site, permiso, platform, contraseñas y opt-i
   });
   assert.equal("cesion" in payload, false);
 });
+
+// --- Google (google-signin): payload de "Completa el registro" de España ---
+const ES_G = { nombre: "Ana", fnace: "2000-01-02", cp: "28001", profesional: true, permiso: "B", legon: true, pubon: false };
+
+test("EMPTY_ES_GOOGLE_COMPLETE vacío", () => {
+  assert.deepEqual(c.EMPTY_ES_GOOGLE_COMPLETE, {
+    nombre: "",
+    fnace: "",
+    cp: "",
+    profesional: false,
+    permiso: "",
+    legon: false,
+    pubon: false,
+  });
+});
+
+test("buildEsGoogleCompletePayload sin nombre cuando Google lo dio", () => {
+  assert.deepEqual(c.buildEsGoogleCompletePayload(ES_G, "R", false), {
+    registration_token: "R",
+    site: "es",
+    platform: "web",
+    fnace: "2000-01-02",
+    cp: "28001",
+    profesional: true,
+    permiso: "B",
+    legon: true,
+    pubon: false,
+  });
+});
+
+test("buildEsGoogleCompletePayload con nombre cuando se pide y plataforma opcional", () => {
+  const p = c.buildEsGoogleCompletePayload(ES_G, "R", true, "android");
+  assert.equal(p.nombre, "Ana");
+  assert.equal(p.platform, "android");
+  assert.equal("email" in p || "password" in p || "password_confirmation" in p, false);
+});

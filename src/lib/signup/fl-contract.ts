@@ -30,3 +30,16 @@ export function buildFlRegisterPayload(d: FlSignupData): Record<string, unknown>
     legon: d.legon,
   };
 }
+
+// --- Google (google-signin): "Completa el registro" de Estados Unidos (teléfono, permiso y aceptación) ---
+export type FlGoogleCompleteData = { tel: string; permiso: string; legon: boolean };
+
+export const EMPTY_FL_GOOGLE_COMPLETE: FlGoogleCompleteData = { tel: "", permiso: "", legon: false };
+
+export function buildFlGoogleCompletePayload(
+  d: FlGoogleCompleteData,
+  registrationToken: string,
+  platform: string = "web",
+): Record<string, unknown> {
+  return { registration_token: registrationToken, site: "fl", platform, tel: d.tel, permiso: d.permiso, legon: d.legon };
+}

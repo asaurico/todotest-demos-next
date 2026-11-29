@@ -1,5 +1,5 @@
 // Núcleo del contrato de registro por email compartido por todos los países
-// (consumidor de /register/email, la única validación).
+// (consumidor de /register/email, la única validación) y de las tres llamadas de Google (google-signin).
 // Módulo puro y sin imports: se testea con `node --test` (eliminación nativa de tipos).
 
 export type FieldErrorMap = Record<string, string[]>;
@@ -56,12 +56,23 @@ export function step2ErrorsOf(errors: FieldErrorMap, step1Fields: readonly strin
 }
 
 // POST JSON sin credenciales; nunca registra datos personales
-export async function postJson(
+export function postJson(
   baseUrl: string | undefined,
   path: string,
   payload: Record<string, unknown>,
   fetchImpl: FetchLike,
 ): Promise<ApiOutcome> {
+  return postJsonWith(baseUrl, path, payload, fetchImpl, interpretResponse);
+}
+
+// POST JSON genérico: `interpret` traduce estado + cuerpo; red caída o sin baseUrl → genérico
+export async function postJsonWith<T>(
+  baseUrl: string | undefined,
+  path: string,
+  payload: Record<string, unknown>,
+  fetchImpl: FetchLike,
+  interpret: (status: number, body: unknown) => T,
+): Promise<T | { kind: "generic" }> {
   if (!baseUrl) return { kind: "generic" };
   const url = baseUrl.replace(/\/+$/, "") + path;
   try {
@@ -78,8 +89,121 @@ export async function postJson(
     } catch {
       body = null;
     }
-    return interpretResponse(res.status, body);
+    return interpret(res.status, body);
   } catch {
     return { kind: "generic" };
   }
+}
+
+// --- Google (google-signin): contrato congelado en M2 de /register/google, /link y /complete ---
+
+export const GOOGLE_PLATFORM_WEB = "web";
+
+// Sesión de TodoTest (Sanctum) devuelta al entrar; solo se guarda en memoria
+export type GoogleSession = { id: number; token: string };
+
+export type ExchangeOutcome =
+  | { kind: "session"; session: GoogleSession }
+  | { kind: "link"; linkToken: string; email: string }
+  | { kind: "complete"; registrationToken: string; email: string; name: string | null }
+  | { kind: "unverified"; message: string | null }
+  | { kind: "generic" };
+
+export type LinkOutcome =
+  | { kind: "session"; session: GoogleSession }
+  | { kind: "wrongPassword"; message: string | null }
+  | { kind: "fields"; errors: FieldErrorMap }
+  | { kind: "restart"; message: string | null }
+  | { kind: "generic" };
+
+export type CompleteOutcome =
+  | { kind: "session"; session: GoogleSession }
+  | { kind: "fields"; errors: FieldErrorMap }
+  | { kind: "restart"; message: string | null }
+  | { kind: "generic" };
+
+function isFilledString(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
+}
+
+// Sesión válida: id numérico y token no vacío
+function sessionOf(body: unknown): GoogleSession | null {
+  if (!isRecord(body) || typeof body.id !== "number" || !isFilledString(body.token)) return null;
+  return { id: body.id, token: body.token };
+}
+
+// Mensaje del backend ({code, message}) si es un texto no vacío
+function messageOf(body: unknown): string | null {
+  return isRecord(body) && isFilledString(body.message) ? body.message : null;
+}
+
+// Intercambio del ID token de Google: 200 sesión, 202 link/complete, 403 email no verificado
+export function interpretExchange(status: number, body: unknown): ExchangeOutcome {
+  if (status === 200) {
+    const session = sessionOf(body);
+    return session ? { kind: "session", session } : { kind: "generic" };
+  }
+  if (status === 202 && isRecord(body)) {
+    if (body.next === "link" && isFilledString(body.link_token) && typeof body.email === "string") {
+      return { kind: "link", linkToken: body.link_token, email: body.email };
+    }
+    if (
+      body.next === "complete" &&
+      isFilledString(body.registration_token) &&
+      typeof body.email === "string" &&
+      (body.name === null || typeof body.name === "string")
+    ) {
+      return {
+        kind: "complete",
+        registrationToken: body.registration_token,
+        email: body.email,
+        name: isFilledString(body.name) ? body.name : null,
+      };
+    }
+    return { kind: "generic" };
+  }
+  if (status === 403) return { kind: "unverified", message: messageOf(body) };
+  // 401, 422 (id_token/site/platform sin campo visible), 429 y 5xx
+  return { kind: "generic" };
+}
+
+// Vinculación con la contraseña de TodoTest
+export function interpretLink(status: number, body: unknown): LinkOutcome {
+  if (status === 200) {
+    const session = sessionOf(body);
+    return session ? { kind: "session", session } : { kind: "generic" };
+  }
+  if (status === 401) return { kind: "wrongPassword", message: messageOf(body) };
+  if (status === 409 || status === 410) return { kind: "restart", message: messageOf(body) };
+  if (status === 422) {
+    const errors = parseErrors(body);
+    return errors ? { kind: "fields", errors } : { kind: "generic" };
+  }
+  return { kind: "generic" };
+}
+
+// "Completa el registro": 201 crea la cuenta y entra
+export function interpretComplete(status: number, body: unknown): CompleteOutcome {
+  if (status === 201) {
+    const session = sessionOf(body);
+    return session ? { kind: "session", session } : { kind: "generic" };
+  }
+  if (status === 409 || status === 410) return { kind: "restart", message: messageOf(body) };
+  if (status === 422) {
+    const errors = parseErrors(body);
+    return errors ? { kind: "fields", errors } : { kind: "generic" };
+  }
+  return { kind: "generic" };
+}
+
+export function buildGoogleExchangePayload(
+  idToken: string,
+  site: "es" | "cl" | "fl",
+  platform: string = GOOGLE_PLATFORM_WEB,
+): Record<string, unknown> {
+  return { id_token: idToken, site, platform };
+}
+
+export function buildGoogleLinkPayload(linkToken: string, password: string): Record<string, unknown> {
+  return { link_token: linkToken, password };
 }

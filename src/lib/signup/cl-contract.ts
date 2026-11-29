@@ -28,3 +28,16 @@ export function buildClRegisterPayload(d: ClSignupData): Record<string, unknown>
     legon: d.legon,
   };
 }
+
+// --- Google (google-signin): "Completa el registro" de Chile (solo permiso y aceptación) ---
+export type ClGoogleCompleteData = { permiso: string; legon: boolean };
+
+export const EMPTY_CL_GOOGLE_COMPLETE: ClGoogleCompleteData = { permiso: "", legon: false };
+
+export function buildClGoogleCompletePayload(
+  d: ClGoogleCompleteData,
+  registrationToken: string,
+  platform: string = "web",
+): Record<string, unknown> {
+  return { registration_token: registrationToken, site: "cl", platform, permiso: d.permiso, legon: d.legon };
+}

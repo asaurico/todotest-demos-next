@@ -138,3 +138,101 @@ test("step2ErrorsOf aplaza permiso", () => {
   const errors = { email: ["e"], permiso: ["p"], password: ["w"] };
   assert.deepEqual(c.step2ErrorsOf(errors, ES_FIELDS), { permiso: ["p"], password: ["w"] });
 });
+
+// --- Google (google-signin): intérpretes y payloads del contrato congelado en M2 ---
+const GOO_004 = "La solicitud ha caducado. Vuelve a continuar con Google";
+
+test("interpretExchange: 200 con id y token es sesión", () => {
+  assert.deepEqual(c.interpretExchange(200, { id: 7, token: "t" }), { kind: "session", session: { id: 7, token: "t" } });
+  assert.deepEqual(c.interpretExchange(200, { id: "7", token: "t" }), { kind: "generic" });
+  assert.deepEqual(c.interpretExchange(200, { id: 7, token: "" }), { kind: "generic" });
+});
+
+test("interpretExchange: 202 link y complete", () => {
+  assert.deepEqual(c.interpretExchange(202, { next: "link", link_token: "L", expires_at: "x", email: "a@b.c" }), {
+    kind: "link",
+    linkToken: "L",
+    email: "a@b.c",
+  });
+  assert.deepEqual(
+    c.interpretExchange(202, { next: "complete", registration_token: "R", expires_at: "x", email: "a@b.c", name: null }),
+    { kind: "complete", registrationToken: "R", email: "a@b.c", name: null },
+  );
+  assert.deepEqual(
+    c.interpretExchange(202, { next: "complete", registration_token: "R", email: "a@b.c", name: "" }),
+    { kind: "complete", registrationToken: "R", email: "a@b.c", name: null },
+  );
+  assert.deepEqual(
+    c.interpretExchange(202, { next: "complete", registration_token: "R", email: "a@b.c", name: "Ana" }),
+    { kind: "complete", registrationToken: "R", email: "a@b.c", name: "Ana" },
+  );
+  assert.deepEqual(c.interpretExchange(202, { next: "other" }), { kind: "generic" });
+  assert.deepEqual(c.interpretExchange(202, { next: "link", email: "a@b.c" }), { kind: "generic" });
+});
+
+test("interpretExchange: 403 unverified con mensaje; 401/422/429/500 genéricos", () => {
+  const msg = "La cuenta de Google no tiene un email verificado";
+  assert.deepEqual(c.interpretExchange(403, { code: "GOO-002", message: msg }), { kind: "unverified", message: msg });
+  assert.deepEqual(c.interpretExchange(403, null), { kind: "unverified", message: null });
+  for (const status of [401, 422, 429, 500]) {
+    assert.deepEqual(c.interpretExchange(status, { message: "m", errors: { site: ["s"] } }), { kind: "generic" });
+  }
+});
+
+test("interpretLink: 401 wrongPassword, 409 y 410 restart con message, 422 fields, 200 session", () => {
+  assert.deepEqual(c.interpretLink(401, { code: "GOO-003", message: "Contraseña incorrecta" }), {
+    kind: "wrongPassword",
+    message: "Contraseña incorrecta",
+  });
+  assert.deepEqual(c.interpretLink(410, { code: "GOO-004", message: GOO_004 }), { kind: "restart", message: GOO_004 });
+  assert.deepEqual(c.interpretLink(409, { code: "GOO-005", message: "x" }), { kind: "restart", message: "x" });
+  assert.deepEqual(c.interpretLink(410, null), { kind: "restart", message: null });
+  assert.deepEqual(c.interpretLink(422, { message: "m", errors: { password: "p" } }), {
+    kind: "fields",
+    errors: { password: ["p"] },
+  });
+  assert.deepEqual(c.interpretLink(200, { id: 2, token: "t" }), { kind: "session", session: { id: 2, token: "t" } });
+  assert.deepEqual(c.interpretLink(201, { id: 2, token: "t" }), { kind: "generic" });
+  assert.deepEqual(c.interpretLink(500, { code: "GOO-500", message: "Error interno" }), { kind: "generic" });
+});
+
+test("interpretComplete: 201 session, 200 genérico, 410/409 restart, 422 fields, 422 malformado genérico", () => {
+  assert.deepEqual(c.interpretComplete(201, { id: 3, token: "t" }), { kind: "session", session: { id: 3, token: "t" } });
+  assert.deepEqual(c.interpretComplete(200, { id: 3, token: "t" }), { kind: "generic" });
+  assert.deepEqual(c.interpretComplete(410, { code: "GOO-004", message: GOO_004 }), { kind: "restart", message: GOO_004 });
+  assert.deepEqual(c.interpretComplete(409, { code: "GOO-006", message: "" }), { kind: "restart", message: null });
+  assert.deepEqual(c.interpretComplete(422, { message: "m", errors: { cp: ["c"] } }), {
+    kind: "fields",
+    errors: { cp: ["c"] },
+  });
+  assert.deepEqual(c.interpretComplete(422, { message: "m" }), { kind: "generic" });
+  assert.deepEqual(c.interpretComplete(429, { message: "Too Many Attempts." }), { kind: "generic" });
+});
+
+test("buildGoogleExchangePayload: id_token, site y platform web por defecto", () => {
+  assert.equal(c.GOOGLE_PLATFORM_WEB, "web");
+  assert.deepEqual(c.buildGoogleExchangePayload("T", "cl"), { id_token: "T", site: "cl", platform: "web" });
+  assert.deepEqual(c.buildGoogleExchangePayload("T", "es", "android"), { id_token: "T", site: "es", platform: "android" });
+});
+
+test("buildGoogleLinkPayload: link_token y password", () => {
+  assert.deepEqual(c.buildGoogleLinkPayload("L", "p"), { link_token: "L", password: "p" });
+});
+
+test("postJsonWith usa el intérprete y es genérico sin baseUrl o con error de red", async () => {
+  const stub = recordingFetch(() => new Response(JSON.stringify({ id: 1, token: "t" }), { status: 200 }));
+  const out = await c.postJsonWith("http://h/api/v1/", "/register/google", { a: 1 }, stub.fn, c.interpretExchange);
+  assert.deepEqual(out, { kind: "session", session: { id: 1, token: "t" } });
+  const { url, init } = stub.calls[0];
+  assert.equal(url, "http://h/api/v1/register/google");
+  assert.equal(init.method, "POST");
+  assert.equal(init.credentials, "omit");
+  assert.deepEqual(JSON.parse(init.body), { a: 1 });
+  const none = recordingFetch(new Response(null, { status: 200 }));
+  assert.deepEqual(await c.postJsonWith(undefined, "/x", {}, none.fn, c.interpretExchange), { kind: "generic" });
+  assert.equal(none.calls.length, 0);
+  const boom = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+  assert.deepEqual(await c.postJsonWith("http://h", "/x", {}, boom, c.interpretLink), { kind: "generic" });
+});

@@ -36,3 +36,19 @@ test("PERMISOS_CL es la lista congelada", () => {
     { code: "CHC", label: "Clase C" },
   ]);
 });
+
+// --- Google (google-signin): payload de "Completa el registro" de Chile ---
+test("EMPTY_CL_GOOGLE_COMPLETE vacío", () => {
+  assert.deepEqual(c.EMPTY_CL_GOOGLE_COMPLETE, { permiso: "", legon: false });
+});
+
+test("buildClGoogleCompletePayload envía solo permiso y legon", () => {
+  assert.deepEqual(c.buildClGoogleCompletePayload({ permiso: "CHB", legon: true }, "R"), {
+    registration_token: "R",
+    site: "cl",
+    platform: "web",
+    permiso: "CHB",
+    legon: true,
+  });
+  assert.equal(c.buildClGoogleCompletePayload({ permiso: "", legon: false }, "R", "android").platform, "android");
+});

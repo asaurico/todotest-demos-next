@@ -42,3 +42,20 @@ test("buildFlRegisterPayload envía permiso vacío si no se elige", () => {
 test("PERMISOS_FL es la lista congelada", () => {
   assert.deepEqual(PERMISOS_FL, [{ code: "FLD", label: "Clase E" }]);
 });
+
+// --- Google (google-signin): payload de "Completa el registro" de Estados Unidos ---
+test("EMPTY_FL_GOOGLE_COMPLETE vacío", () => {
+  assert.deepEqual(c.EMPTY_FL_GOOGLE_COMPLETE, { tel: "", permiso: "", legon: false });
+});
+
+test("buildFlGoogleCompletePayload envía tel, permiso y legon", () => {
+  assert.deepEqual(c.buildFlGoogleCompletePayload({ tel: "+1 305", permiso: "FLD", legon: true }, "R"), {
+    registration_token: "R",
+    site: "fl",
+    platform: "web",
+    tel: "+1 305",
+    permiso: "FLD",
+    legon: true,
+  });
+  assert.equal(c.buildFlGoogleCompletePayload({ tel: "", permiso: "", legon: false }, "R", "android").platform, "android");
+});
