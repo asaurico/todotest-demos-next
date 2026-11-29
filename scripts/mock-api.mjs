@@ -260,7 +260,8 @@ function handleGoogleExchange(b) {
   else if (!PLATFORMS.includes(b.platform)) errors.platform = ["Plataforma desconocida."];
   if (Object.keys(errors).length) return [422, invalid(errors)];
 
-  const fixed = FIXED[b.id_token];
+  // Solo claves propias (nunca __proto__, constructor…)
+  const fixed = Object.hasOwn(FIXED, b.id_token) ? FIXED[b.id_token] : null;
   if (fixed) return exchangeFixed(b, fixed);
 
   // Modo con estado: payload sin verificar de un token real de Google
@@ -325,6 +326,8 @@ function handleGoogleLink(b) {
   }
   deletePending(b.link_token);
   if (row.conflict) return goo("005");
+  // Spec §7.4: el sub ya se vinculó entretanto o el usuario ya tiene otra cuenta de Google → 409
+  if (row.stateful && (googleLinks.has(row.sub) || [...googleLinks.values()].includes(row.userId))) return goo("005");
   if (row.stateful) googleLinks.set(row.sub, row.userId);
   return [200, session(row.userId)];
 }
@@ -357,6 +360,8 @@ function handleGoogleComplete(b) {
   if (Object.keys(errors).length) return [422, invalid(errors)];
   deletePending(b.registration_token);
   if (row.conflict) return goo("006");
+  // Spec §7.4: el email ya existe o el sub ya se vinculó entretanto → 409 (no se crea nada)
+  if (row.stateful && (accounts.has(row.email.toLowerCase()) || googleLinks.has(row.sub))) return goo("006");
   const id = row.stateful ? nextUserId++ : row.userId;
   if (row.stateful) {
     accounts.set(row.email.toLowerCase(), { id, password: null });
