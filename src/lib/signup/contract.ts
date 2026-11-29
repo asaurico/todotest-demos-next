@@ -100,7 +100,9 @@ export async function postJsonWith<T>(
 export const GOOGLE_PLATFORM_WEB = "web";
 
 // Sesión de TodoTest (Sanctum) devuelta al entrar; solo se guarda en memoria
-export type GoogleSession = { id: number; token: string };
+export type SocialSession = { id: number; token: string };
+// Alias por compatibilidad con el flujo de Google
+export type GoogleSession = SocialSession;
 
 export type ExchangeOutcome =
   | { kind: "session"; session: GoogleSession }
@@ -206,6 +208,37 @@ export function buildGoogleExchangePayload(
 
 export function buildGoogleLinkPayload(linkToken: string, password: string): Record<string, unknown> {
   return { link_token: linkToken, password };
+}
+
+// --- Apple (apple-signin): mismo contrato que Google con provider = apple (congelado en M2) ---
+
+export type SocialProvider = "google" | "apple";
+
+// Rutas relativas a NEXT_PUBLIC_API_BASE_URL por proveedor
+export const SOCIAL_PATHS: Record<SocialProvider, { exchange: string; link: string; complete: string }> = {
+  google: { exchange: "/register/google", link: "/register/google/link", complete: "/register/google/complete" },
+  apple: { exchange: "/register/apple", link: "/register/apple/link", complete: "/register/apple/complete" },
+};
+
+// Intercambio de Apple: nonce en claro obligatorio; `name` solo si hay nombre (Apple lo da solo la primera vez)
+export function buildAppleExchangePayload(
+  idToken: string,
+  nonce: string,
+  site: "es" | "cl" | "fl",
+  name?: string | null,
+  platform: string = GOOGLE_PLATFORM_WEB,
+): Record<string, unknown> {
+  const trimmed = typeof name === "string" ? name.trim() : "";
+  return { id_token: idToken, nonce, site, platform, ...(trimmed ? { name: trimmed } : {}) };
+}
+
+// Nombre visible a partir del usuario de la primera autorización de Apple; null si no hay ninguno
+export function appleDisplayName(givenName?: string | null, familyName?: string | null): string | null {
+  const full = [givenName, familyName]
+    .map((part) => (typeof part === "string" ? part.trim() : ""))
+    .filter(Boolean)
+    .join(" ");
+  return full || null;
 }
 
 // --- Cerrar sesión (google-signin, enmienda A2): POST /logout revoca el token de Sanctum actual ---

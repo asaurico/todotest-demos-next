@@ -279,3 +279,38 @@ test("postLogout: tiempo de espera agotado es failed (aborta la petición)", asy
   assert.equal(await c.postLogout("http://h", "tok", hang, 20), "failed");
   assert.equal(aborted, true);
 });
+
+// --- Apple (apple-signin): proveedor, rutas y payload del intercambio ---
+test("SOCIAL_PATHS por proveedor", () => {
+  assert.deepEqual(c.SOCIAL_PATHS, {
+    google: { exchange: "/register/google", link: "/register/google/link", complete: "/register/google/complete" },
+    apple: { exchange: "/register/apple", link: "/register/apple/link", complete: "/register/apple/complete" },
+  });
+});
+
+test("buildAppleExchangePayload sin nombre", () => {
+  const base = { id_token: "T", nonce: "N", site: "cl", platform: "web" };
+  assert.deepEqual(c.buildAppleExchangePayload("T", "N", "cl"), base);
+  assert.deepEqual(c.buildAppleExchangePayload("T", "N", "cl", null), base);
+  assert.deepEqual(c.buildAppleExchangePayload("T", "N", "cl", "   "), base);
+  assert.deepEqual(c.buildAppleExchangePayload("T", "N", "cl", undefined), base);
+});
+
+test("buildAppleExchangePayload con nombre y plataforma", () => {
+  assert.deepEqual(c.buildAppleExchangePayload("T", "N", "es", "  Ana Pérez ", "android"), {
+    id_token: "T",
+    nonce: "N",
+    site: "es",
+    platform: "android",
+    name: "Ana Pérez",
+  });
+});
+
+test("appleDisplayName compone nombre y apellidos", () => {
+  assert.equal(c.appleDisplayName("Ana", "Pérez"), "Ana Pérez");
+  assert.equal(c.appleDisplayName(" Ana ", null), "Ana");
+  assert.equal(c.appleDisplayName(undefined, "Pérez"), "Pérez");
+  assert.equal(c.appleDisplayName("", ""), null);
+  assert.equal(c.appleDisplayName(null, null), null);
+  assert.equal(c.appleDisplayName(), null);
+});
