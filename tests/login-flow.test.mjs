@@ -215,3 +215,10 @@ test("un reenvío con tiempo agotado no consume", () => {
   assert.deepEqual(out.resent, []);
   assert.equal(f.resendDecision(out), "request");
 });
+
+test("afterLogin 429 y genérico borran los errores de campo anteriores", () => {
+  // Tras un 422, un 429/5xx/red/tiempo agotado no debe dejar errores de valores ya corregidos
+  const S = f.afterLogin(F0, "", { kind: "fields", errors: { email: ["El email es obligatorio"] } });
+  assert.deepEqual(f.afterLogin(S, "a@b.c", { kind: "throttled" }).errors, {});
+  assert.deepEqual(f.afterLogin(S, "a@b.c", { kind: "generic" }).errors, {});
+});

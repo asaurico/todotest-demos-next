@@ -86,9 +86,9 @@ export function afterLogin(s: LoginFormState, email: string, o: LoginOutcome): L
     case "fields":
       return { ...s, errors: o.errors, notice: null, unverified: null };
     case "throttled":
-      return { ...s, notice: errorNotice(LOGIN_TEXTS.throttled), unverified: null };
+      return { ...s, errors: {}, notice: errorNotice(LOGIN_TEXTS.throttled), unverified: null };
     default:
-      return { ...s, notice: errorNotice(LOGIN_TEXTS.generic), unverified: null };
+      return { ...s, errors: {}, notice: errorNotice(LOGIN_TEXTS.generic), unverified: null };
   }
 }
 

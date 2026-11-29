@@ -138,7 +138,7 @@ Con estado: una cuenta creada con `POST /register/email` en este proceso entra *
 
 `POST /forgot-password` (`{email, site}`): valida los dos campos a la vez (email vacío → "El email es necesario."; sin `@` → "El email debe ser una dirección válida."; `site` ausente → "El campo site es requerido."; desconocido → "Site desconocido."). `mock-forgot-429@…` → 429 y `mock-forgot-500@…` → 500. Cualquier otro email bien formado, exista o no → **204 sin cuerpo** (nunca revela si hay cuenta).
 
-`GET /__mock/requests` devuelve `{requests: [{method, path, status}]}` con las últimas 1000 peticiones (sin cuerpos, cabeceras ni tokens); `?path=/api/v1/users/me/email-verification` filtra por ruta exacta. Sirve para contar reenvíos (p. ej. `curl http://localhost:8001/__mock/requests?path=/api/v1/users/me/email-verification`). La consola del mock también registra `MÉTODO ruta → estado`.
+`GET /__mock/requests` devuelve `{requests: [{method, path, status}]}` con las últimas 1000 peticiones (sin cuerpos, cabeceras ni tokens); `?path=/api/v1/users/me/email-verification` filtra por ruta exacta. Sirve para contar reenvíos (p. ej. `curl http://localhost:8001/__mock/requests?path=/api/v1/users/me/email-verification`). Desde el navegador, cada petición con CORS puede ir precedida de un `OPTIONS` (preflight) en la misma ruta: cuenta solo las entradas con `method: "POST"`. La consola del mock también registra `MÉTODO ruta → estado`.
 
 ### Tests
 
